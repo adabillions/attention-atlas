@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eef1f7">
+  <meta name="description" content="Follow daily English Wikipedia pageviews for six topics in AI and voice technology. Explore the trends and download the underlying data.">
+  <title>Attention Atlas | Wikipedia readership</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#observatory">Skip to chart</a>
+  <div class="shell">
+    <header>
+      <nav aria-label="Page navigation" class="nav">
+        <a class="wordmark" href="./" aria-label="Attention Atlas home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> Attention Atlas</a>
+        <a href="#method">About the data</a>
+      </nav>
+      <div class="intro">
+        <h1>Attention Atlas</h1>
+        <p>Follow what people are reading about AI and voice technology on English Wikipedia.</p>
+      </div>
+    </header>
+    <main id="observatory">
+      <p id="status" class="status" role="status">Loading the readership archive…</p>
+      <noscript><p>Enable JavaScript to explore the chart, or <a href="./data/pageviews.json">open the data as JSON</a>.</p></noscript>
+      <div id="dashboard" hidden>
+        <section class="plot-panel" aria-labelledby="chart-title">
+          <div class="panel-top">
+            <div><h2 id="chart-title">Daily readership</h2><p id="scope" class="subtle"></p></div>
+            <fieldset class="periods" id="periods"><legend class="sr">Chart period</legend></fieldset>
+          </div>
+          <div class="reading">
+            <span class="big-number" id="total"></span>
+            <div class="units"><span>pageviews</span><span id="read-date"></span></div>
+          </div>
+          <div id="chart" class="chart"></div>
+          <div id="legend" class="legend" role="group" aria-label="Highlight one article in the chart"></div>
+          <p class="hint">Choose an article to see its trend alone. Select a day on the chart or step through dates with the arrow keys.</p>
+        </section>
+        <section class="articles" aria-labelledby="articles-title">
+          <div class="section-top"><h2 id="articles-title">Article breakdown</h2><label class="date-label">Day <input type="date" id="selected-date"></label></div>
+          <div class="table-wrap"><table><thead><tr><th scope="col">Article</th><th scope="col" class="trend-col" id="trend-heading">Trend</th><th scope="col" class="right">Pageviews</th><th scope="col" class="right">Day change</th></tr></thead><tbody id="ranking"></tbody></table></div>
+          <p class="hint" id="delta-note">Day change compares pageviews with the preceding UTC day.</p>
+        </section>
+      </div>
+      <section class="method" id="method" aria-labelledby="method-title">
+        <div><h2 id="method-title">About the data</h2><p>Wikimedia counts pageviews for each tracked article across desktop and mobile. One person can generate several views. The archive uses UTC days and gives Wikimedia two days to publish complete counts.</p></div>
+        <div class="source-links"><a href="./data/pageviews.json" download="attention-atlas.json">Download the data <span aria-hidden="true">↓</span></a><a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/examples/page-metrics.html">Wikimedia documentation <span aria-hidden="true">↗</span></a></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

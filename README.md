@@ -1,0 +1,31 @@
+# Attention Atlas
+
+Explore daily readership for six English Wikipedia articles about AI and voice technology. Select a topic to see its trend, or pick a day to compare all six articles.
+
+**[Open the live atlas](https://adabillions.github.io/attention-atlas/)** · [Download the dataset](https://raw.githubusercontent.com/adabillions/attention-atlas/main/data/pageviews.json)
+
+![Attention Atlas displaying daily readership and the article breakdown for 26 November 2026](preview.png)
+
+## Reading the chart
+
+Each point shows pageviews during one UTC day. The stacked view shows how much each article contributes to the total. The article table shows the count for the selected day and the change from the previous day.
+
+The collection covers ChatGPT, artificial intelligence, large language models, speech recognition, speech synthesis, and machine translation. It uses Wikimedia’s `all-access` and `user` filters across desktop, mobile web, and mobile app traffic. A person can view an article more than once. The figures cover only these six English-language articles. [Wikimedia pageview definitions](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/concepts/page-views.html)
+
+## Daily archive
+
+The collector waits two UTC days before requesting observations. It adds a date only after Wikimedia returns a valid count for every article. A rerun with the same dates leaves the file untouched. After a gap, one run can recover up to 30 missing days.
+
+The public archive is maintained through a scheduled Codex refresh. Its commits identify the automated collection in the commit message. A GitHub Actions workflow is also included for environments where Actions is available. [Collection script](scripts/refresh.py) · [Archive history](https://github.com/adabillions/attention-atlas/commits/main/data/pageviews.json)
+
+## Run locally
+
+From the repository directory, run the tests, refresh the archive, and serve the site with Python 3.10 or later.
+
+```sh
+python3 -m unittest discover -s tests -v
+python3 scripts/refresh.py
+python3 -m http.server 8000
+```
+
+Open `http://localhost:8000`. The collector uses Python’s standard library and Wikimedia’s public API.
