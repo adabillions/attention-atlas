@@ -1,0 +1,44 @@
+name: Refresh Wikimedia pageviews
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+    - cron: '47 16 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh-attention-atlas
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'adabillions/attention-atlas' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: main
+      - name: Run collection tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Fetch complete observations
+        run: python3 scripts/refresh.py
+      - name: Publish new observations
+        env:
+          GIT_AUTHOR_NAME: adabillions
+          GIT_AUTHOR_EMAIL: 153289911+adabillions@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          git add -- data/pageviews.json
+          if git diff --cached --quiet; then
+            echo "No new complete observations."
+            exit 0
+          fi
+          latest=$(python3 -c 'import json; print(json.load(open("data/pageviews.json"))["days"][-1]["date"])')
+          git commit -m "Archive Wikimedia pageviews through ${latest}" -m "Generated automatically from the Wikimedia Analytics API by GitHub Actions."
+          git push origin HEAD:main
