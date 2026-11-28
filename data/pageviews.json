@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "project": "en.wikipedia.org",
+  "access": "all-access",
+  "agent": "user",
+  "topics": [
+    {
+      "id": "chatgpt",
+      "title": "ChatGPT",
+      "label": "ChatGPT"
+    },
+    {
+      "id": "artificial-intelligence",
+      "title": "Artificial_intelligence",
+      "label": "Artificial intelligence"
+    },
+    {
+      "id": "speech-recognition",
+      "title": "Speech_recognition",
+      "label": "Speech recognition"
+    },
+    {
+      "id": "speech-synthesis",
+      "title": "Speech_synthesis",
+      "label": "Speech synthesis"
+    },
+    {
+      "id": "large-language-model",
+      "title": "Large_language_model",
+      "label": "Large language model"
+    },
+    {
+      "id": "machine-translation",
+      "title": "Machine_translation",
+      "label": "Machine translation"
+    }
+  ],
+  "days": [
+    {"date": "2026-10-28", "views": {"chatgpt": 172227, "artificial-intelligence": 18071, "speech-recognition": 256, "speech-synthesis": 441, "large-language-model": 3615, "machine-translation": 128}},
+    {"date": "2026-10-29", "views": {"chatgpt": 197747, "artificial-intelligence": 17882, "speech-recognition": 152, "speech-synthesis": 389, "large-language-model": 3346, "machine-translation": 133}},
+    {"date": "2026-10-30", "views": {"chatgpt": 104010, "artificial-intelligence": 15967, "speech-recognition": 138, "speech-synthesis": 437, "large-language-model": 3192, "machine-translation": 143}},
+    {"date": "2026-10-31", "views": {"chatgpt": 60225, "artificial-intelligence": 13052, "speech-recognition": 199, "speech-synthesis": 371, "large-language-model": 2612, "machine-translation": 130}},
+    {"date": "2026-11-01", "views": {"chatgpt": 51799, "artificial-intelligence": 12385, "speech-recognition": 192, "speech-synthesis": 374, "large-language-model": 2418, "machine-translation": 207}},
+    {"date": "2026-11-02", "views": {"chatgpt": 96729, "artificial-intelligence": 15179, "speech-recognition": 247, "speech-synthesis": 531, "large-language-model": 3130, "machine-translation": 153}},
+    {"date": "2026-11-03", "views": {"chatgpt": 117118, "artificial-intelligence": 15121, "speech-recognition": 305, "speech-synthesis": 435, "large-language-model": 3166, "machine-translation": 171}},
+    {"date": "2026-11-04", "views": {"chatgpt": 117395, "artificial-intelligence": 16372, "speech-recognition": 202, "speech-synthesis": 512, "large-language-model": 3022, "machine-translation": 98}},
+    {"date": "2026-11-05", "views": {"chatgpt": 95134, "artificial-intelligence": 17226, "speech-recognition": 234, "speech-synthesis": 402, "large-language-model": 3050, "machine-translation": 175}},
+    {"date": "2026-11-06", "views": {"chatgpt": 56601, "artificial-intelligence": 14464, "speech-recognition": 260, "speech-synthesis": 525, "large-language-model": 2817, "machine-translation": 213}},
+    {"date": "2026-11-07", "views": {"chatgpt": 36063, "artificial-intelligence": 10724, "speech-recognition": 181, "speech-synthesis": 365, "large-language-model": 2155, "machine-translation": 163}},
+    {"date": "2026-11-08", "views": {"chatgpt": 35513, "artificial-intelligence": 10648, "speech-recognition": 194, "speech-synthesis": 466, "large-language-model": 2212, "machine-translation": 173}},
+    {"date": "2026-11-09", "views": {"chatgpt": 57624, "artificial-intelligence": 13144, "speech-recognition": 210, "speech-synthesis": 563, "large-language-model": 2867, "machine-translation": 351}},
+    {"date": "2026-11-10", "views": {"chatgpt": 59377, "artificial-intelligence": 14924, "speech-recognition": 223, "speech-synthesis": 464, "large-language-model": 3577, "machine-translation": 399}},
+    {"date": "2026-11-11", "views": {"chatgpt": 54921, "artificial-intelligence": 14441, "speech-recognition": 219, "speech-synthesis": 765, "large-language-model": 3424, "machine-translation": 158}},
+    {"date": "2026-11-12", "views": {"chatgpt": 59668, "artificial-intelligence": 14917, "speech-recognition": 227, "speech-synthesis": 905, "large-language-model": 3597, "machine-translation": 173}},
+    {"date": "2026-11-13", "views": {"chatgpt": 46393, "artificial-intelligence": 15260, "speech-recognition": 199, "speech-synthesis": 509, "large-language-model": 3355, "machine-translation": 225}},
+    {"date": "2026-11-14", "views": {"chatgpt": 29754, "artificial-intelligence": 11965, "speech-recognition": 202, "speech-synthesis": 530, "large-language-model": 2651, "machine-translation": 187}},
+    {"date": "2026-11-15", "views": {"chatgpt": 26309, "artificial-intelligence": 11399, "speech-recognition": 198, "speech-synthesis": 420, "large-language-model": 2630, "machine-translation": 156}},
+    {"date": "2026-11-16", "views": {"chatgpt": 43254, "artificial-intelligence": 15109, "speech-recognition": 237, "speech-synthesis": 511, "large-language-model": 3531, "machine-translation": 175}},
+    {"date": "2026-11-17", "views": {"chatgpt": 50970, "artificial-intelligence": 15765, "speech-recognition": 257, "speech-synthesis": 587, "large-language-model": 3308, "machine-translation": 126}},
+    {"date": "2026-11-18", "views": {"chatgpt": 49796, "artificial-intelligence": 16170, "speech-recognition": 246, "speech-synthesis": 748, "large-language-model": 3494, "machine-translation": 180}},
+    {"date": "2026-11-19", "views": {"chatgpt": 48215, "artificial-intelligence": 15067, "speech-recognition": 232, "speech-synthesis": 379, "large-language-model": 4577, "machine-translation": 192}},
+    {"date": "2026-11-20", "views": {"chatgpt": 39835, "artificial-intelligence": 12938, "speech-recognition": 199, "speech-synthesis": 421, "large-language-model": 4237, "machine-translation": 126}},
+    {"date": "2026-11-21", "views": {"chatgpt": 29378, "artificial-intelligence": 11114, "speech-recognition": 186, "speech-synthesis": 424, "large-language-model": 3289, "machine-translation": 147}},
+    {"date": "2026-11-22", "views": {"chatgpt": 29992, "artificial-intelligence": 11600, "speech-recognition": 194, "speech-synthesis": 367, "large-language-model": 3044, "machine-translation": 119}},
+    {"date": "2026-11-23", "views": {"chatgpt": 46683, "artificial-intelligence": 14591, "speech-recognition": 231, "speech-synthesis": 398, "large-language-model": 3565, "machine-translation": 161}},
+    {"date": "2026-11-24", "views": {"chatgpt": 53144, "artificial-intelligence": 14508, "speech-recognition": 229, "speech-synthesis": 458, "large-language-model": 3607, "machine-translation": 144}},
+    {"date": "2026-11-25", "views": {"chatgpt": 51841, "artificial-intelligence": 12569, "speech-recognition": 221, "speech-synthesis": 456, "large-language-model": 3386, "machine-translation": 192}},
+    {"date": "2026-11-26", "views": {"chatgpt": 56000, "artificial-intelligence": 12209, "speech-recognition": 193, "speech-synthesis": 597, "large-language-model": 3191, "machine-translation": 179}}
+  ]
+}
