@@ -36,74 +36,133 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
+const msPerDay = 86_400_000;
+const formatDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "UTC"
+});
+const display = n => n.toLocaleString("en-US");
+const displayShare = n => n.toLocaleString("en-US", { style: "percent", maximumFractionDigits: 1 });
+
+// Independent reference sums, based on timestamps rather than the UI's chart indices.
+function expected(data, end, length, topicId) {
+  const endTime = Date.parse(end + "T00:00:00Z");
+  const cutoff = endTime - (length - 1) * msPerDay;
+  const rows = data.days.filter(row => {
+    const t = Date.parse(row.date + "T00:00:00Z");
+    return cutoff <= t && t <= endTime;
+  });
+  const counts = data.topics.map(({ id, label }) => ({
+    id, label, count: rows.reduce((sum, row) => sum + row.views[id], 0)
+  }));
+  const all = counts.reduce((sum, row) => sum + row.count, 0);
+  return { rows, counts, all, total: topicId ? counts.find(c => c.id === topicId).count : all };
+}
+
+async function verifyReport(page, data, end, length, topicId = "") {
+  const { rows, counts, all, total } = expected(data, end, length, topicId);
+  assert.equal(await page.locator("#selected-date").inputValue(), end);
+  assert.equal(await page.locator("#topic-filter").inputValue(), topicId);
+  assert.equal(await page.locator("#total").textContent(), display(total));
+  const last = rows.at(-1);
+  const daily = topicId ? last.views[topicId] : Object.values(last.views).reduce((a, b) => a + b, 0);
+  assert.equal(await page.locator("#day-total").textContent(), display(daily));
+  assert.equal(await page.locator("#read-date").textContent(), formatDate.format(Date.parse(end)));
+  assert.equal(await page.getByRole("slider").getAttribute("aria-valuemax"), String(rows.length));
+  const dateRange = formatDate.formatRange(new Date(rows[0].date), new Date(last.date));
+  const coverage = rows.length < length ? rows.length + " of " + length + " days available" : length + " days";
+  const normalizeSpaces = text => text.replace(/\s+/gu, " ");
+  assert.equal(normalizeSpaces(await page.locator("#chart-dates").textContent()), normalizeSpaces(dateRange + " · " + coverage));
+  const actual = await page.locator("#ranking tr").evaluateAll(
+    elements => elements.map(row => [row.cells[0].textContent, row.cells[2].textContent, row.cells[3].textContent])
+  );
+  assert.deepEqual(actual, counts.sort((a,b) => b.count - a.count || a.label.localeCompare(b.label))
+    .map(c => [c.label, display(c.count), all ? displayShare(c.count / all) : "—"]));
+}
+
 for (const mobile of [false, true]) {
-  test("archive dates, chart and article data stay in sync on " + (mobile ? "mobile" : "desktop"), async () => {
+  test("period total, ranking and daily inspection on " + (mobile ? "mobile" : "desktop"), async () => {
     const page = await browser.newPage({
       viewport: { width: mobile ? 375 : 1280, height: 860 }, isMobile: mobile, hasTouch: mobile
     });
     const errors = [];
-    page.on("pageerror", error => errors.push(error.message));
+    page.on("pageerror", e => errors.push(e.message));
     try {
       await page.goto(url);
       await page.locator("#ranking tr").first().waitFor();
+      const oldest = archive.days[0].date, newest = archive.days.at(-1).date;
       const date = page.locator("#selected-date");
       const slider = page.getByRole("slider");
-      const oldest = archive.days[0];
-      const newest = archive.days.at(-1);
-      const historical = archive.days[3];
-      assert.equal(await date.getAttribute("min"), oldest.date);
-      assert.equal(await date.getAttribute("max"), newest.date);
-      const period = n => page.getByRole("button", { name: "Show " + n + " days", exact: true });
-      const previous = page.getByRole("button", { name: "Previous day", exact: true });
-      const next = page.getByRole("button", { name: "Next day", exact: true });
-
-      async function expectDay(day, topic) {
-        assert.equal(await date.inputValue(), day.date);
-        const total = topic ? day.views[topic.id] : Object.values(day.views).reduce((sum, n) => sum + n, 0);
-        assert.equal(await page.locator("#total").textContent(), total.toLocaleString("en-US"));
-        assert.equal(Number(await slider.getAttribute("aria-valuenow")), archive.days.indexOf(day) + 1);
-        const rowCounts = await page.locator("#ranking tr").evaluateAll(rows =>
-          rows.map(row => Number(row.querySelectorAll("td")[2].textContent.replaceAll(",", ""))));
-        assert.deepEqual(rowCounts, Object.values(day.views).sort((a, b) => b - a));
+      const choose = days => page.getByRole("button", { name: "Show " + days + " days", exact: true }).click();
+      const topicId = archive.topics[0].id;
+      assert.equal(new URL(page.url()).search, "");
+      assert.equal(await date.getAttribute("min"), oldest);
+      assert.equal(await date.getAttribute("max"), newest);
+      assert.equal(await page.locator("#next-day").isDisabled(), true);
+      await verifyReport(page, archive, newest, 30);
+      const totals = [];
+      for (const length of [7, 30, 90]) {
+        await choose(length);
+        await verifyReport(page, archive, newest, length);
+        totals.push(await page.locator("#total").textContent());
       }
+      assert.equal(new Set(totals).size, 3);
+      await page.locator("#previous-day").click();
+      await verifyReport(page, archive, archive.days.at(-2).date, 90);
+      await page.locator("#next-day").click();
+      await choose(30);
+      await page.locator("#topic-filter").selectOption(topicId);
+      await verifyReport(page, archive, newest, 30, topicId);
+      const historical = archive.days[32].date;
+      await date.fill(historical);
+      await verifyReport(page, archive, historical, 30, topicId);
+      await choose(7);
+      await verifyReport(page, archive, historical, 7, topicId);
+      const link = new URL(page.url());
+      assert.equal(link.searchParams.get("end"), historical);
+      assert.equal(link.searchParams.get("days"), "7");
+      assert.equal(link.searchParams.get("topic"), topicId);
+      await page.reload();
+      await page.locator("#ranking tr").first().waitFor();
+      await verifyReport(page, archive, historical, 7, topicId);
 
-      await expectDay(newest);
-      assert.equal(await next.isDisabled(), true);
-      await date.fill(historical.date);
-      await expectDay(historical);
-      await period(7).click();
-      await expectDay(historical);
-      const topic = archive.topics[0];
-      await page.getByRole("button", { name: topic.label, exact: true }).click();
-      await period(90).click();
-      await expectDay(historical, topic);
-      await previous.click();
-      await expectDay(archive.days[2], topic);
-      await next.click();
-      await expectDay(historical, topic);
-      await page.getByRole("button", { name: topic.label, exact: true }).click();
-      await date.fill(oldest.date);
-      await expectDay(oldest);
-      assert.equal(await previous.isDisabled(), true);
-      await period(7).click();
-      await slider.press("End");
-      await expectDay(archive.days[6]);
-      await next.click();
-      await expectDay(archive.days[7]); // crosses the edge of the displayed seven-day chart
+      // Looking at a chart day must not move the reporting window or alter its sum.
+      const {rows, total} = expected(archive, historical, 7, topicId);
       await slider.press("Home");
-      await expectDay(archive.days[1]);
+      assert.equal(await page.locator("#day-total").textContent(), display(rows[0].views[topicId]));
+      assert.equal(await page.locator("#read-date").textContent(), formatDate.format(Date.parse(rows[0].date)));
+      await slider.press("ArrowRight");
+      assert.equal(await page.locator("#day-total").textContent(), display(rows[1].views[topicId]));
+      assert.equal(await date.inputValue(), historical);
+      assert.equal(await page.locator("#total").textContent(), display(total));
+      assert.equal(page.url(), link.href);
+      const point = { position: { x: 43, y: 50 } };
+      if (mobile) await slider.tap(point);
+      else await slider.click(point);
+      assert.equal(await page.locator("#day-total").textContent(), display(rows[0].views[topicId]));
+      assert.equal(await date.inputValue(), historical);
+      assert.equal(await page.locator("#total").textContent(), display(total));
+      assert.equal(page.url(), link.href);
+      await slider.press("End");
+      await verifyReport(page, archive, historical, 7, topicId);
 
+      await date.fill(archive.days[3].date);
+      await choose(90);
+      await verifyReport(page, archive, archive.days[3].date, 90, topicId);
+      await date.fill(oldest);
+      await verifyReport(page, archive, oldest, 90, topicId);
+      assert.equal(await page.locator("#previous-day").isDisabled(), true);
       await date.fill("");
-      assert.equal(await date.inputValue(), "");
       await date.blur();
-      await expectDay(archive.days[1]);
-      assert.ok((await page.locator("#date-notice").textContent()).length > 0);
+      assert.equal(await date.inputValue(), oldest);
+      assert.match(await page.locator("#date-notice").textContent(), /Choose a recorded date/);
       await date.fill("2001-01-01");
       assert.equal(await date.inputValue(), "2001-01-01");
+      assert.match(await page.locator("#date-notice").textContent(), /Choose a recorded date/);
       await date.blur();
-      await expectDay(archive.days[1]);
-      await date.fill(newest.date);
-      await expectDay(newest);
+      assert.equal(await date.inputValue(), oldest);
+      await date.fill(newest);
+      await page.locator("#topic-filter").selectOption("");
+      await verifyReport(page, archive, newest, 90);
       assert.equal(await page.locator("#date-notice").textContent(), "");
       assert.deepEqual(errors, []);
     } finally {
@@ -111,3 +170,22 @@ for (const mobile of [false, true]) {
     }
   });
 }
+
+test("unavailable deep links, missing dates and zero observations are labelled", async () => {
+  const page = await browser.newPage();
+  const fixture = { ...archive, days: archive.days.slice(0, 9).filter((_, i) => i !== 4).map(d => ({
+    date: d.date, views: Object.fromEntries(archive.topics.map(t => [t.id, 0]))
+  })) };
+  try {
+    await page.route("**/data/pageviews.json", route => route.fulfill({ json: fixture }));
+    await page.goto(url + "/?days=10&end=2030-04-01&topic=missing");
+    await page.locator("#ranking tr").first().waitFor();
+    assert.match(await page.locator("#date-notice").textContent(), /No observation/);
+    await verifyReport(page, fixture, fixture.days.at(-1).date, 30);
+    await page.locator("#periods button[value='7']").click();
+    await verifyReport(page, fixture, fixture.days.at(-1).date, 7);
+    assert.match(await page.locator("#chart-dates").textContent(), /6 of 7 days available/);
+  } finally {
+    await page.close();
+  }
+});

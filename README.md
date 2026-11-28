@@ -1,16 +1,21 @@
 # Attention Atlas
 
-Explore daily readership for six English Wikipedia articles about AI and voice technology. Select a topic to see its trend, or pick a day to compare all six articles.
+Compare readership for six English Wikipedia articles about AI and voice technology. Choose an end date and a 7-, 30-, or 90-day period to see how many pageviews those articles received.
 
-**[Open the live atlas](https://adabillions.github.io/attention-atlas/)** · [Download the dataset](https://raw.githubusercontent.com/adabillions/attention-atlas/main/data/pageviews.json)
+**[Open the interactive Atlas](https://adabillions.github.io/attention-atlas/)** · [Try a 7-day report](https://adabillions.github.io/attention-atlas/?days=7) · [Download the dataset](https://raw.githubusercontent.com/adabillions/attention-atlas/main/data/pageviews.json)
 
-![Attention Atlas with the date navigator, readership chart, and daily article rankings](preview.png)
+<details>
+<summary>View a screenshot</summary>
+
+[![Attention Atlas showing a period total, daily readership trend, and article rankings](preview.png)](https://adabillions.github.io/attention-atlas/)
+
+</details>
 
 ## Reading the chart
 
-Choose any recorded UTC day with the calendar, or step one day at a time using the arrows beside it. The total and article rankings follow your selection. Switch between the 7-, 30-, and 90-day chart windows to see that same day in context.
+The headline adds all pageviews in the selected period, including its end date. Choosing November 26 with a seven-day range includes November 20 through 26. Near the beginning of the archive, the report displays the dates actually available.
 
-Each band in the chart shows one article’s contribution to the total. Select an article to see its trend on its own. The rankings show each article’s views for the selected day and the change from the previous day.
+The line shows individual days. Inspect a point to read that day's count. Choosing a single article filters the headline and line. The ranking shows how all six articles compare over the same period. The address bar reflects your report settings so you can bookmark or share them.
 
 The collection covers ChatGPT, artificial intelligence, large language models, speech recognition, speech synthesis, and machine translation. It uses Wikimedia’s `all-access` and `user` filters across desktop, mobile web, and mobile app traffic. A person can view an article more than once. The figures cover only these six English-language articles. [Wikimedia pageview definitions](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/concepts/page-views.html)
 

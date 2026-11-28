@@ -3,33 +3,20 @@
 const byId = (id) => document.getElementById(id);
 const number = new Intl.NumberFormat("en-US");
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 const longDate = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC"
 });
 const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const dayMs = 86400000;
-const palette = {
-  "chatgpt": "#5366cf",
-  "artificial-intelligence": "#6aa9ac",
-  "large-language-model": "#e6a14e",
-  "speech-recognition": "#bc81aa",
-  "speech-synthesis": "#8a87be",
-  "machine-translation": "#a6ae6c"
-};
+const periods = [7, 30, 90];
 const svgNs = "http://www.w3.org/2000/svg";
 const chart = byId("chart");
 const dateInput = byId("selected-date");
-let topics = [];
-let days = [];
-let period = 30;
-let windowStart = 0;
-let selectedIndex = 0;
-let activeTopic = null;
-let plot = null;
-let chartObserver = null;
+const topicInput = byId("topic-filter");
+let topics, days, activeTopic, endIndex, period, report, inspected, plot, chartObserver;
 
 function utc(date) { return new Date(date + "T00:00:00Z"); }
-function color(topic) { return palette[topic.id] || "#6b768b"; }
 function svgTag(tag, attributes) {
   const element = document.createElementNS(svgNs, tag);
   for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
@@ -41,177 +28,196 @@ function textTag(tag, value, className) {
   if (className) element.className = className;
   return element;
 }
-function swatch(topic) {
-  const element = document.createElement("i");
-  element.className = "swatch";
-  element.style.setProperty("--accent", color(topic));
-  element.setAttribute("aria-hidden", "true");
-  return element;
-}
 
-function chartWindow() {
-  const end = Math.min(days.length - 1, windowStart + period - 1);
-  return { start: windowStart, end, items: days.slice(windowStart, end + 1) };
-}
-
-function setPeriod(value) {
-  period = value;
-  for (const button of byId("periods").querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String(Number(button.value) === value));
-  }
-  selectDay(selectedIndex, true);
-}
-
-function upperBound(maximum) {
-  const step = 10 ** Math.floor(Math.log10(Math.max(1, maximum)));
-  const coarse = maximum / step;
-  return (coarse <= 1 ? 1 : coarse <= 2 ? 2 : coarse <= 3 ? 3 : coarse <= 5 ? 5 : Math.ceil(coarse)) * step;
-}
-function renderChart() {
-  const { start, end, items } = chartWindow();
-  const mobile = chart.clientWidth < 430;
-  const width = Math.max(180, chart.clientWidth);
-  const height = window.matchMedia("(max-width: 500px)").matches ? 178 : 213;
-  const left = 41, right = width - 11, top = 13, bottom = height - 29;
-  const series = activeTopic ? [activeTopic] : topics;
-  const totals = items.map((day) => series.reduce((sum, topic) => sum + day.views[topic.id], 0));
-  const limit = upperBound(Math.max(...totals));
-  const x = (i) => items.length === 1 ? (left + right) / 2 : left + i * (right - left) / (items.length - 1);
-  const y = (value) => bottom - value / limit * (bottom - top);
-  const svg = svgTag("svg", {
-    viewBox: "0 0 " + width + " " + height, tabindex: "0", role: "slider",
-    "aria-label": "Day shown in the article breakdown", "aria-valuemin": start + 1, "aria-valuemax": end + 1
-  });
-
-  [0, .5, 1].forEach((fraction) => {
-    const lineY = y(fraction * limit);
-    svg.append(svgTag("line", {x1: left, y1: lineY, x2: right, y2: lineY, stroke: "#d4dce8", "stroke-dasharray": "3 4"}));
-    const label = svgTag("text", {x: left - 7, y: lineY + 4, fill: "#506078", "font-size": 11, "text-anchor": "end"});
-    label.textContent = compact.format(fraction * limit);
-    svg.append(label);
-  });
-  const cumulative = new Array(items.length).fill(0);
-  for (const topic of series) {
-    const low = [...cumulative];
-    for (let i = 0; i < cumulative.length; i++) cumulative[i] += items[i].views[topic.id];
-    if (items.length === 1) {
-      svg.append(svgTag("rect", {x: x(0) - 8, y: y(cumulative[0]), width: 16, height: y(low[0]) - y(cumulative[0]), fill: color(topic)}));
-    } else {
-      const upper = cumulative.map((v, i) => x(i).toFixed(2) + "," + y(v).toFixed(2));
-      const lower = low.map((v, i) => x(i).toFixed(2) + "," + y(v).toFixed(2)).reverse();
-      svg.append(svgTag("polygon", {points: upper.concat(lower).join(" "), fill: color(topic)}));
+// Apply the inclusive UTC cutoff before summing. Never fill missing dates with zero.
+function calculateReport() {
+  const end = days[endIndex].date;
+  const cutoff = new Date(utc(end).getTime() - (period - 1) * dayMs).toISOString().slice(0, 10);
+  let start = endIndex;
+  while (start > 0 && days[start - 1].date >= cutoff) start--;
+  const items = days.slice(start, endIndex + 1);
+  const totals = new Map(topics.map(topic => [topic.id, 0]));
+  const daily = items.map(day => {
+    let allViews = 0;
+    for (const { id } of topics) {
+      totals.set(id, totals.get(id) + day.views[id]);
+      allViews += day.views[id];
     }
-  }
-
-  const labelCount = Math.min(items.length, mobile ? 3 : 5);
-  for (let tick = 0; tick < labelCount; tick++) {
-    const index = labelCount === 1 ? 0 : Math.round(tick * (items.length - 1) / (labelCount - 1));
-    const anchor = labelCount === 1 ? "middle" : tick === 0 ? "start" : tick === labelCount - 1 ? "end" : "middle";
-    const label = svgTag("text", {x: x(index), y: height - 7, fill: "#506078", "font-size": 11, "text-anchor": anchor});
-    label.textContent = shortDate.format(utc(items[index].date));
-    svg.append(label);
-  }
-  const marker = svgTag("line", {y1: top, y2: bottom, stroke: "#24324a", "stroke-width": 1.4, "stroke-dasharray": "3 3"});
-  const dot = svgTag("circle", {r: 4, fill: "#24324a", stroke: "white", "stroke-width": 1.5});
-  svg.append(marker, dot);
-  plot = {svg, marker, dot, x, y, totals, start};
-  function choosePoint(event) {
-    const bounds = svg.getBoundingClientRect();
-    const point = (event.clientX - bounds.left) * width / bounds.width;
-    const index = Math.round((point - left) / (right - left) * (items.length - 1));
-    selectDay(start + Math.max(0, Math.min(items.length - 1, index)));
-  }
-  svg.addEventListener("pointerdown", choosePoint);
-  svg.addEventListener("keydown", (event) => {
-    let target;
-    if (event.key === "ArrowRight" || event.key === "ArrowUp") target = selectedIndex + 1;
-    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") target = selectedIndex - 1;
-    else if (event.key === "Home") target = start;
-    else if (event.key === "End") target = end;
-    else return;
-    event.preventDefault();
-    selectDay(Math.max(start, Math.min(end, target)));
+    return activeTopic ? day.views[activeTopic.id] : allViews;
   });
-  chart.replaceChildren(svg);
-  drawMarker();
+  const allViews = [...totals.values()].reduce((sum, value) => sum + value, 0);
+  return { items, daily, totals, allViews, total: activeTopic ? totals.get(activeTopic.id) : allViews };
+}
+
+function axisMaximum(max) {
+  const base = 10 ** Math.floor(Math.log10(Math.max(1, max)));
+  const step = Math.max(1, base / 2);
+  return Math.max(2, Math.ceil(max / step) * step);
 }
 
 function drawMarker() {
-  const index = selectedIndex - plot.start;
-  const x = plot.x(index);
+  const x = plot.positions[inspected], y = plot.y(report.daily[inspected]);
   plot.marker.setAttribute("x1", x);
   plot.marker.setAttribute("x2", x);
   plot.dot.setAttribute("cx", x);
-  plot.dot.setAttribute("cy", plot.y(plot.totals[index]));
-  plot.svg.setAttribute("aria-valuenow", selectedIndex + 1);
-  plot.svg.setAttribute("aria-valuetext", longDate.format(utc(days[selectedIndex].date)) + ", " + number.format(plot.totals[index]) + " total pageviews");
+  plot.dot.setAttribute("cy", y);
+  const day = longDate.format(utc(report.items[inspected].date));
+  const views = number.format(report.daily[inspected]);
+  plot.svg.setAttribute("aria-valuenow", inspected + 1);
+  plot.svg.setAttribute("aria-valuetext", day + ", " + views + " pageviews");
+  byId("read-date").textContent = day;
+  byId("day-total").textContent = views;
 }
 
-function sparkline(values, stroke) {
-  const svg = svgTag("svg", {viewBox: "0 0 95 23", class: "spark", "aria-hidden": "true"});
-  const min = Math.min(...values), max = Math.max(...values);
-  const points = values.map((value, i) => {
-    const x = 2 + 91 * i / Math.max(1, values.length - 1);
-    const y = max === min ? 11 : 20 - (value - min) * 17 / (max - min);
-    return [x, y];
+function chartSegments(points, items) {
+  const segments = [];
+  for (const [i, point] of points.entries()) {
+    if (i === 0 || utc(items[i].date) - utc(items[i - 1].date) !== dayMs) segments.push([]);
+    segments.at(-1).push(point);
+  }
+  return segments;
+}
+
+function renderChart() {
+  const { items, daily } = report;
+  const width = Math.max(180, chart.clientWidth);
+  const height = Math.max(150, chart.clientHeight);
+  const left = 43, right = width - 11, top = 12, bottom = height - 27;
+  const times = items.map(day => utc(day.date).getTime());
+  const span = times.at(-1) - times[0];
+  const positions = times.map(time => span ? left + (right - left) * (time - times[0]) / span : (left + right) / 2);
+  const ceiling = axisMaximum(Math.max(...daily));
+  const y = value => bottom - value / ceiling * (bottom - top);
+  const hadFocus = document.activeElement === plot?.svg;
+  const svg = svgTag("svg", { viewBox: [0, 0, width, height].join(" "), tabindex: "0", role: "slider",
+    "aria-label": "Inspect daily pageviews within this reporting period", "aria-valuemin": 1, "aria-valuemax": items.length });
+  for (const fraction of [0, .5, 1]) {
+    const at = y(ceiling * fraction);
+    svg.append(svgTag("line", { x1: left, y1: at, x2: right, y2: at, stroke: "var(--grid)" }));
+    const label = svgTag("text", { x: left - 7, y: at + 4, fill: "var(--axis)", "font-size": 11, "text-anchor": "end" });
+    label.textContent = compact.format(ceiling * fraction);
+    svg.append(label);
+  }
+
+  const points = daily.map((value, index) => [positions[index], y(value)]);
+  for (const segment of chartSegments(points, items)) {
+    if (segment.length === 1) {
+      svg.append(svgTag("circle", { cx: segment[0][0], cy: segment[0][1], r: 3, fill: "var(--data)" }));
+      continue;
+    }
+    const path = segment.map(([x, v], i) => (i ? "L" : "M") + x.toFixed(2) + " " + v.toFixed(2)).join(" ");
+    svg.append(svgTag("path", { d: path + " L" + segment.at(-1)[0] + " " + bottom + " L" + segment[0][0] + " " + bottom + " Z", fill: "var(--chart-fill)" }));
+    svg.append(svgTag("path", { d: path, fill: "none", stroke: "var(--data)", "stroke-width": 2.4,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  }
+  const ticks = Math.min(items.length, width < 430 ? 3 : 5);
+  for (let tick = 0; tick < ticks; tick++) {
+    const i = ticks === 1 ? 0 : Math.round(tick * (items.length - 1) / (ticks - 1));
+    const anchor = ticks === 1 ? "middle" : tick === 0 ? "start" : tick === ticks - 1 ? "end" : "middle";
+    const label = svgTag("text", { x: positions[i], y: height - 4, fill: "var(--axis)", "font-size": 11, "text-anchor": anchor });
+    label.textContent = shortDate.format(utc(items[i].date));
+    svg.append(label);
+  }
+
+  const marker = svgTag("line", { y1: top, y2: bottom, stroke: "var(--axis)", "stroke-dasharray": "2 4" });
+  const dot = svgTag("circle", { r: 4, fill: "var(--data)", stroke: "white", "stroke-width": 1.5 });
+  svg.append(marker, dot);
+  plot = { svg, marker, dot, positions, y };
+  function inspectPointer(event) {
+    const bounds = svg.getBoundingClientRect();
+    const point = (event.clientX - bounds.left) * width / bounds.width;
+    inspected = positions.reduce((best, x, i) => Math.abs(x - point) < Math.abs(positions[best] - point) ? i : best, 0);
+    drawMarker();
+  }
+  svg.addEventListener("pointerdown", inspectPointer);
+  svg.addEventListener("pointermove", event => { if (event.pointerType === "mouse") inspectPointer(event); });
+  svg.addEventListener("keydown", event => {
+    let target;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") target = inspected + 1;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") target = inspected - 1;
+    else if (event.key === "Home") target = 0;
+    else if (event.key === "End") target = items.length - 1;
+    else return;
+    event.preventDefault();
+    inspected = Math.max(0, Math.min(items.length - 1, target));
+    drawMarker();
   });
-  svg.append(svgTag("polyline", {points: points.map((point) => point.join(",")).join(" "), fill: "none", stroke, "stroke-width": 1.8, "stroke-linejoin": "round"}));
-  if (values.length === 1) svg.append(svgTag("circle", {cx: points[0][0], cy: points[0][1], r: 2, fill: stroke}));
+  chart.replaceChildren(svg);
+  if (hadFocus) svg.focus({ preventScroll: true });
+  drawMarker();
+}
+
+function sparkline(id) {
+  const values = report.items.map(day => day.views[id]);
+  const times = report.items.map(day => utc(day.date).getTime());
+  const span = times.at(-1) - times[0];
+  const min = Math.min(...values), max = Math.max(...values);
+  const points = values.map((v, i) => [span ? 2 + 91 * (times[i] - times[0]) / span : 47,
+    max === min ? 11 : 20 - (v - min) * 17 / (max - min)]);
+  const svg = svgTag("svg", { viewBox: "0 0 95 23", class: "spark", "aria-hidden": "true" });
+  for (const segment of chartSegments(points, report.items)) {
+    if (segment.length === 1) svg.append(svgTag("circle", { cx: segment[0][0], cy: segment[0][1], r: 2, fill: "currentColor" }));
+    else svg.append(svgTag("polyline", { points: segment.map(p => p.join(",")).join(" "), fill: "none", stroke: "currentColor",
+      "stroke-width": 1.7, "stroke-linejoin": "round" }));
+  }
   return svg;
 }
 
 function renderRows() {
-  const { items } = chartWindow();
-  const selected = days[selectedIndex];
-  const previous = days[selectedIndex - 1];
-  const consecutive = previous && utc(selected.date) - utc(previous.date) === dayMs;
-  const ordered = [...topics].sort((a, b) => selected.views[b.id] - selected.views[a.id] || a.label.localeCompare(b.label));
-  const rows = ordered.map((topic) => {
+  const sorted = [...topics].sort((a, b) => report.totals.get(b.id) - report.totals.get(a.id) || a.label.localeCompare(b.label));
+  const rows = sorted.map(topic => {
     const link = textTag("a", topic.label, "topic");
-    link.prepend(swatch(topic));
     link.href = "https://en.wikipedia.org/wiki/" + encodeURIComponent(topic.title);
     const name = document.createElement("td");
     name.append(link);
     const trend = textTag("td", "", "trend-col");
-    trend.append(sparkline(items.map((day) => day.views[topic.id]), color(topic)));
-    const count = selected.views[topic.id];
-    const delta = consecutive ? count - previous.views[topic.id] : null;
-    const sign = delta > 0 ? "+" : delta < 0 ? "−" : "";
-    const change = textTag("td", delta === null ? "—" : sign + number.format(Math.abs(delta)), "right");
-    if (delta > 0) change.classList.add("gain");
-    if (delta < 0) change.classList.add("loss");
+    trend.append(sparkline(topic.id));
+    const count = report.totals.get(topic.id);
+    const share = report.allViews ? count / report.allViews : 0;
+    const cell = textTag("td", "", "right share-cell");
+    cell.style.setProperty("--share", (share * 100).toFixed(2) + "%");
+    const meter = textTag("span", "", "share-meter");
+    meter.setAttribute("aria-hidden", "true");
+    cell.append(meter, textTag("span", report.allViews ? percent.format(share) : "—", "share-value"));
     const row = document.createElement("tr");
-    row.append(name, trend, textTag("td", number.format(count), "right"), change);
+    row.classList.toggle("is-active", activeTopic?.id === topic.id);
+    row.append(name, trend, textTag("td", number.format(count), "right"), cell);
     return row;
   });
   byId("ranking").replaceChildren(...rows);
 }
-function selectDay(index, redraw = false) {
-  // Move the chart only far enough to include the selected observation.
-  const earliestStart = Math.max(0, index - period + 1);
-  const latestStart = Math.min(index, Math.max(0, days.length - period));
-  const start = Math.min(latestStart, Math.max(earliestStart, windowStart));
-  const windowChanged = start !== windowStart;
-  windowStart = start;
-  selectedIndex = index;
-  if (redraw || windowChanged) {
-    const { end, items } = chartWindow();
-    byId("chart-dates").textContent = longDate.formatRange(utc(days[start].date), utc(days[end].date));
-    byId("scope").textContent = activeTopic ? activeTopic.label + " on English Wikipedia" : topics.length + " English Wikipedia articles";
-    byId("trend-heading").textContent = items.length + "-day trend";
-    renderChart();
-  } else {
-    drawMarker();
+
+function renderReport() {
+  report = calculateReport();
+  inspected = report.items.length - 1;
+  const first = utc(report.items[0].date), last = utc(report.items.at(-1).date);
+  const available = report.items.length;
+  const coverage = available < period ? available + " of " + period + " days available" : period + " days";
+  byId("chart-dates").textContent = longDate.formatRange(first, last) + " · " + coverage;
+  byId("scope").textContent = topicInput.selectedOptions[0].textContent;
+  byId("total").textContent = number.format(report.total);
+  const selectedDate = days[endIndex].date;
+  if (dateInput.value !== selectedDate) dateInput.value = selectedDate;
+  byId("previous-day").disabled = endIndex === 0;
+  byId("next-day").disabled = endIndex === days.length - 1;
+  for (const button of byId("periods").querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(Number(button.value) === period));
   }
-  const day = days[index];
-  byId("total").textContent = number.format(plot.totals[index - plot.start]);
-  byId("read-date").textContent = longDate.format(utc(day.date));
-  if (dateInput.value !== day.date) dateInput.value = day.date;
-  byId("previous-day").disabled = index === 0;
-  byId("next-day").disabled = index === days.length - 1;
-  byId("date-notice").textContent = "";
   renderRows();
+  renderChart();
 }
+
+function showSelection() {
+  byId("date-notice").textContent = "";
+  renderReport();
+  const url = new URL(location.href);
+  url.searchParams.set("end", days[endIndex].date);
+  url.searchParams.set("days", String(period));
+  if (activeTopic) url.searchParams.set("topic", activeTopic.id);
+  else url.searchParams.delete("topic");
+  history.replaceState(null, "", url);
+}
+
 function initialize(data) {
   if (data.version !== 1 || !Array.isArray(data.topics) || !Array.isArray(data.days)) throw Error("Unexpected archive format");
   topics = data.topics;
@@ -223,58 +229,79 @@ function initialize(data) {
     byId("status").textContent = "The archive has no complete days yet. Check again after the next daily update.";
     return;
   }
-  if (!topics.every((topic) => ["id", "title", "label"].every((key) => typeof topic[key] === "string")) ||
-      !days.every((day) => /^\d{4}-\d{2}-\d{2}$/.test(day.date) && Number.isFinite(utc(day.date).getTime()) &&
-        topics.every((topic) => Number.isSafeInteger(day.views?.[topic.id]) && day.views[topic.id] >= 0))) {
-    throw Error("Incomplete archive");
+  if (!topics.every(topic => ["id", "title", "label"].every(key => typeof topic[key] === "string")) ||
+      new Set(topics.map(t => t.id)).size !== topics.length ||
+      !days.every((day, i) => /^\d{4}-\d{2}-\d{2}$/.test(day.date) && Number.isFinite(utc(day.date).getTime()) &&
+        utc(day.date).toISOString().slice(0, 10) === day.date && (!i || day.date > days[i - 1].date) &&
+        topics.every(topic => Number.isSafeInteger(day.views?.[topic.id]) && day.views[topic.id] >= 0))) {
+    throw Error("Invalid archive observations");
   }
-  selectedIndex = days.length - 1;
-  windowStart = selectedIndex;
+
+  const params = new URLSearchParams(location.search);
+  const notices = [];
+  const requestedEnd = days.findIndex(day => day.date === params.get("end"));
+  endIndex = requestedEnd < 0 ? days.length - 1 : requestedEnd;
+  const requestedDays = periods.find(n => String(n) === params.get("days"));
+  period = requestedDays || 30;
+  activeTopic = topics.find(topic => topic.id === params.get("topic")) || null;
+  if (params.has("days") && !requestedDays) {
+    notices.push("That period is unavailable. Showing 30 days.");
+  }
+  if (params.has("end") && requestedEnd < 0) {
+    notices.push("No observation for the requested date. Showing " + longDate.format(utc(days[endIndex].date)) + ".");
+  }
+  if (params.has("topic") && !activeTopic) notices.push("That article is unavailable. Showing all articles.");
   dateInput.min = days[0].date;
-  dateInput.max = days[selectedIndex].date;
-  activeTopic = null;
-  byId("legend").replaceChildren(...topics.map((topic) => {
-    const button = textTag("button", topic.label);
+  dateInput.max = days.at(-1).date;
+  byId("archive-end").textContent = longDate.format(utc(days.at(-1).date));
+
+  const allLabel = topics.length === 6 ? "All six articles" : "All " + topics.length + " articles";
+  topicInput.replaceChildren(new Option(allLabel, ""), ...topics.map(t => new Option(t.label, t.id)));
+  topicInput.value = activeTopic?.id || "";
+  topicInput.onchange = () => {
+    activeTopic = topics.find(t => t.id === topicInput.value) || null;
+    showSelection();
+  };
+  byId("periods").querySelectorAll("button").forEach(button => button.remove());
+  for (const n of periods) {
+    const button = textTag("button", n + " days");
     button.type = "button";
-    button.setAttribute("aria-pressed", "false");
-    button.prepend(swatch(topic));
-    button.addEventListener("click", () => {
-      activeTopic = activeTopic === topic ? null : topic;
-      for (const sibling of byId("legend").children) sibling.setAttribute("aria-pressed", String(activeTopic !== null && sibling === button));
-      setPeriod(period);
-    });
-    return button;
-  }));
-  byId("periods").querySelectorAll("button").forEach((button) => button.remove());
-  const options = [7, 30, 90].filter((value, i, all) => i === 0 || days.length > all[i - 1]);
-  for (const value of options) {
-    const button = textTag("button", Math.min(days.length, value) + "D");
-    button.type = "button";
-    button.value = value;
-    button.setAttribute("aria-label", "Show " + Math.min(days.length, value) + " days");
-    button.addEventListener("click", () => setPeriod(value));
+    button.value = n;
+    button.setAttribute("aria-label", "Show " + n + " days");
+    button.onclick = () => {
+      if (period === n) return;
+      period = n;
+      showSelection();
+    };
     byId("periods").append(button);
   }
-  byId("status").hidden = true;
-  byId("dashboard").hidden = false;
-  setPeriod(Math.min(30, options[options.length - 1]));
+  const boundsMessage = "Choose a recorded date between " + longDate.format(utc(dateInput.min)) +
+    " and " + longDate.format(utc(dateInput.max)) + ".";
   function applyDate() {
-    const index = days.findIndex((day) => day.date === dateInput.value);
-    if (index >= 0 && index !== selectedIndex) selectDay(index);
+    const index = days.findIndex(day => day.date === dateInput.value);
+    if (index < 0) {
+      byId("date-notice").textContent = dateInput.value ? boundsMessage : "";
+      return;
+    }
+    byId("date-notice").textContent = "";
+    if (index !== endIndex) { endIndex = index; showSelection(); }
   }
   dateInput.oninput = applyDate;
   dateInput.onchange = applyDate;
   dateInput.onblur = () => {
-    if (dateInput.value !== days[selectedIndex].date) {
-      dateInput.value = days[selectedIndex].date;
-      byId("date-notice").textContent = "Choose an archive date between " +
-        longDate.format(utc(dateInput.min)) + " and " + longDate.format(utc(dateInput.max)) + ".";
+    if (dateInput.value !== days[endIndex].date) {
+      dateInput.value = days[endIndex].date;
+      byId("date-notice").textContent = boundsMessage;
     }
   };
-  byId("previous-day").onclick = () => selectDay(selectedIndex - 1);
-  byId("next-day").onclick = () => selectDay(selectedIndex + 1);
-  if (chartObserver) chartObserver.disconnect();
-  chartObserver = new ResizeObserver(() => renderChart());
+  byId("previous-day").onclick = () => { endIndex--; showSelection(); };
+  byId("next-day").onclick = () => { endIndex++; showSelection(); };
+  byId("status").hidden = true;
+  byId("dashboard").hidden = false;
+  renderReport();
+  byId("date-notice").textContent = notices.join(" ");
+  chartObserver?.disconnect();
+  chartObserver = new ResizeObserver(renderChart);
   chartObserver.observe(chart);
 }
 
@@ -289,16 +316,16 @@ async function load() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6000);
     try {
-      const response = await fetch(url, {signal: controller.signal, cache: "no-cache"});
+      const response = await fetch(url, { signal: controller.signal, cache: "no-cache" });
       if (!response.ok) throw Error("Archive request failed");
       const body = await response.text();
       initialize(JSON.parse(body));
-      const download = document.querySelector(".source-links a[download]");
+      const download = document.querySelector("a[download]");
       if (download.href.startsWith("blob:")) URL.revokeObjectURL(download.href);
-      download.href = URL.createObjectURL(new Blob([body], {type: "application/json"}));
+      download.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
       return;
     } catch {
-      // A deployed site can fall back to its bundled snapshot.
+      // If the live archive cannot load, try the local snapshot.
     } finally { clearTimeout(timeout); }
   }
   byId("dashboard").hidden = true;
