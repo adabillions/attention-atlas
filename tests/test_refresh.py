@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import Mock
 
-from scripts.refresh import DAY, TOPICS, dates_between, read_archive, refresh
+from scripts.refresh import DAY, TOPICS, dates_between, extend_history, read_archive, refresh
 
 
 def example_response(title, start, end):
@@ -106,3 +106,31 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "contiguous"):
             refresh(self.archive, self.today + DAY, fetch)
         fetch.assert_not_called()
+
+    def test_backfill_requests_only_missing_history_and_runs_once(self):
+        refresh(self.archive, self.today, example_response)
+        history = read_archive(self.archive)
+        fetch = Mock(side_effect=example_response)
+        result = extend_history(self.archive, fetch=fetch)
+        self.assertEqual(result, (date(2025, 11, 2), date(2025, 12, 31)))
+        self.assertTrue(all(call.args[1:] == result for call in fetch.call_args_list))
+        expanded = read_archive(self.archive)
+        self.assertEqual(len(expanded), 90)
+        self.assertEqual(expanded[60:], history)
+        fetch.reset_mock()
+        before = self.archive.read_bytes()
+        self.assertIsNone(extend_history(self.archive, fetch=fetch))
+        fetch.assert_not_called()
+        self.assertEqual(self.archive.read_bytes(), before)
+
+    def test_partial_backfill_preserves_the_entire_existing_file(self):
+        refresh(self.archive, self.today, example_response)
+        before = self.archive.read_bytes()
+        def incomplete(title, start, end):
+            data = example_response(title, start, end)
+            if title == TOPICS[-1]["title"]:
+                data["items"].pop()
+            return data
+        with self.assertRaises(ValueError):
+            extend_history(self.archive, fetch=incomplete)
+        self.assertEqual(self.archive.read_bytes(), before)

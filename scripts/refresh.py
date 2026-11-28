@@ -117,6 +117,31 @@ def write_archive(path, days):
         Path(tmp.name).unlink(missing_ok=True)
 
 
+def collect_days(start, end, fetch):
+    dates = dates_between(start, end)
+    rows = {d.isoformat(): {"date": d.isoformat(), "views": {}} for d in dates}
+    for topic in TOPICS:
+        counts = read_counts(fetch(topic["title"], start, end), topic, dates)
+        for day, count in counts.items():
+            rows[day]["views"][topic["id"]] = count
+    return list(rows.values())
+
+
+def extend_history(path, minimum_days=90, fetch=read_api):
+    """Prepend only the earlier days needed for the dashboard's longest window."""
+    days = read_archive(path)
+    if not days:
+        raise ValueError("Refresh the archive before extending its history")
+    missing = minimum_days - len(days)
+    if missing <= 0:
+        return None
+    first = date.fromisoformat(days[0]["date"])
+    start, end = first - missing * DAY, first - DAY
+    earlier = collect_days(start, end, fetch)
+    write_archive(path, [*earlier, *days])
+    return start, end
+
+
 def refresh(path, today, fetch=read_api):
     days = read_archive(path)
     latest = today - 2 * DAY
@@ -130,13 +155,7 @@ def refresh(path, today, fetch=read_api):
     if start > latest:
         return None
     end = min(latest, start + (CHUNK_DAYS - 1) * DAY)
-    dates = dates_between(start, end)
-    rows = {d.isoformat(): {"date": d.isoformat(), "views": {}} for d in dates}
-    for topic in TOPICS:
-        counts = read_counts(fetch(topic["title"], start, end), topic, dates)
-        for day, count in counts.items():
-            rows[day]["views"][topic["id"]] = count
-    write_archive(path, [*days, *rows.values()])
+    write_archive(path, [*days, *collect_days(start, end, fetch)])
     return start, end
 
 

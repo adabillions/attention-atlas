@@ -16,7 +16,7 @@ The collection covers ChatGPT, artificial intelligence, large language models, s
 
 The collector waits two UTC days before requesting observations. It adds a date only after Wikimedia returns a valid count for every article. A rerun with the same dates leaves the file untouched. After a gap, one run can recover up to 30 missing days.
 
-The public archive is maintained through a scheduled Codex refresh. Its commits identify the automated collection in the commit message. A GitHub Actions workflow is also included for environments where Actions is available. [Collection script](scripts/refresh.py) · [Archive history](https://github.com/adabillions/attention-atlas/commits/main/data/pageviews.json)
+The cloud publisher runs daily at 06:17 UTC. It fills the dashboard’s first 90 days from Wikimedia, then appends new complete days. It uses a GitHub deploy key scoped to this repository and identifies the automated collection in each commit. An evening Codex check can recover a missed update. [Collection script](scripts/refresh.py) · [Cloud publisher](scripts/cloud_publish.py) · [Archive history](https://github.com/adabillions/attention-atlas/commits/main/data/pageviews.json)
 
 ## Run locally
 
@@ -29,3 +29,5 @@ python3 -m http.server 8000
 ```
 
 Open `http://localhost:8000`. The collector uses Python’s standard library and Wikimedia’s public API.
+
+To test the cloud publisher in an isolated environment, install `requirements.txt` and run `python3 -m unittest discover -s tests/cloud -v`. These tests use temporary local Git repositories.

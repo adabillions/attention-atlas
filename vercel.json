@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "functions": {
+    "api/refresh.py": {
+      "includeFiles": "scripts/*.py",
+      "maxDuration": 300
+    }
+  },
+  "crons": [{"path": "/api/refresh", "schedule": "17 6 * * *"}]
+}
