@@ -3,53 +3,98 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eef1f7">
-  <meta name="description" content="Follow daily English Wikipedia pageviews for six topics in AI and voice technology. Explore the trends and download the underlying data.">
+  <meta name="theme-color" content="#252f69">
+  <meta name="description" content="Explore daily English Wikipedia pageviews for six articles on AI and voice technology. Choose a date, compare readership, or download the archive.">
   <title>Attention Atlas | Wikipedia readership</title>
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./app.js"></script>
+  <link rel="preload" href="./fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script defer src="./app.js?v=2"></script>
 </head>
 <body>
-  <a class="skip" href="#observatory">Skip to chart</a>
-  <div class="shell">
-    <header>
-      <nav aria-label="Page navigation" class="nav">
-        <a class="wordmark" href="./" aria-label="Attention Atlas home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> Attention Atlas</a>
-        <a href="#method">About the data</a>
+  <a class="skip" href="#observatory">Skip to readership explorer</a>
+  <header class="masthead">
+    <div class="shell">
+      <nav class="nav" aria-label="Project navigation">
+        <a class="portfolio" href="https://github.com/adabillions"><span class="brand-mark" aria-hidden="true"></span>Ada’s projects</a>
+        <div class="nav-links">
+          <a href="#method">Data notes</a>
+          <a href="https://github.com/adabillions/attention-atlas">GitHub <span aria-hidden="true">↗</span></a>
+        </div>
       </nav>
       <div class="intro">
-        <h1>Attention Atlas</h1>
-        <p>Follow what people are reading about AI and voice technology on English Wikipedia.</p>
+        <div class="intro-text">
+          <h1>Attention Atlas</h1>
+          <p>Explore what people are reading about AI and voice technology on English Wikipedia.</p>
+        </div>
+        <div class="atlas-plate" aria-hidden="true">
+          <div class="globe">
+            <span class="meridian m1"></span><span class="meridian m2"></span><span class="meridian m3"></span>
+            <span class="parallel p1"></span><span class="parallel p2"></span><span class="parallel p3"></span><span class="parallel p4"></span><span class="parallel p5"></span>
+            <i class="point point-a"></i><i class="point point-b"></i><i class="point point-c"></i>
+          </div>
+          <i class="orbit"></i>
+        </div>
       </div>
-    </header>
-    <main id="observatory">
-      <p id="status" class="status" role="status">Loading the readership archive…</p>
-      <noscript><p>Enable JavaScript to explore the chart, or <a href="./data/pageviews.json">open the data as JSON</a>.</p></noscript>
-      <div id="dashboard" hidden>
-        <section class="plot-panel" aria-labelledby="chart-title">
+    </div>
+  </header>
+  <main id="observatory" class="shell">
+    <p id="status" class="status" role="status" data-state="loading">Loading the readership archive…</p>
+    <noscript><p class="noscript">Enable JavaScript to explore the chart, or <a href="./data/pageviews.json">open the data as JSON</a>.</p></noscript>
+    <div id="dashboard" hidden>
+      <div class="toolbar">
+        <div class="date-control">
+          <label for="selected-date">Explore by date</label>
+          <div class="date-switcher">
+            <button type="button" id="previous-day" aria-label="Previous day" title="Previous day"><span class="chevron previous" aria-hidden="true"></span></button>
+            <input type="date" id="selected-date" aria-describedby="date-notice">
+            <button type="button" id="next-day" aria-label="Next day" title="Next day"><span class="chevron" aria-hidden="true"></span></button>
+          </div>
+          <span id="date-notice" role="status"></span>
+        </div>
+        <div class="source-links">
+          <a class="download" href="./data/pageviews.json" download="attention-atlas.json"><span class="download-symbol" aria-hidden="true">↓</span>Download data</a>
+        </div>
+      </div>
+      <div class="workspace">
+        <section class="panel plot-panel" aria-labelledby="chart-title">
           <div class="panel-top">
-            <div><h2 id="chart-title">Daily readership</h2><p id="scope" class="subtle"></p></div>
+            <h2 id="chart-title">Daily readership</h2>
             <fieldset class="periods" id="periods"><legend class="sr">Chart period</legend></fieldset>
           </div>
           <div class="reading">
             <span class="big-number" id="total"></span>
-            <div class="units"><span>pageviews</span><span id="read-date"></span></div>
+            <div class="units">pageviews<span id="scope"></span></div>
           </div>
-          <div id="chart" class="chart"></div>
+          <div class="chart" id="chart"></div>
+          <p class="chart-range" id="chart-dates"></p>
           <div id="legend" class="legend" role="group" aria-label="Highlight one article in the chart"></div>
-          <p class="hint">Choose an article to see its trend alone. Select a day on the chart or step through dates with the arrow keys.</p>
+          <p class="hint">Select an article to isolate its trend. Select it again to show all six.</p>
         </section>
-        <section class="articles" aria-labelledby="articles-title">
-          <div class="section-top"><h2 id="articles-title">Article breakdown</h2><label class="date-label">Day <input type="date" id="selected-date"></label></div>
-          <div class="table-wrap"><table><thead><tr><th scope="col">Article</th><th scope="col" class="trend-col" id="trend-heading">Trend</th><th scope="col" class="right">Pageviews</th><th scope="col" class="right">Day change</th></tr></thead><tbody id="ranking"></tbody></table></div>
-          <p class="hint" id="delta-note">Day change compares pageviews with the preceding UTC day.</p>
+        <section class="panel articles" aria-labelledby="articles-title">
+          <div class="articles-heading">
+            <h2 id="articles-title">Article breakdown</h2>
+            <p id="read-date"></p>
+          </div>
+          <div class="table-wrap">
+            <table aria-describedby="delta-note">
+              <thead><tr>
+                <th scope="col">Article</th>
+                <th scope="col" class="trend-col" id="trend-heading">Trend</th>
+                <th scope="col" class="right">Views</th>
+                <th scope="col" class="right">Change</th>
+              </tr></thead>
+              <tbody id="ranking"></tbody>
+            </table>
+          </div>
+          <p class="hint" id="delta-note">Change is the difference from the previous UTC day.</p>
         </section>
       </div>
-      <section class="method" id="method" aria-labelledby="method-title">
-        <div><h2 id="method-title">About the data</h2><p>Wikimedia counts pageviews for each tracked article across desktop and mobile. One person can generate several views. The archive uses UTC days and gives Wikimedia two days to publish complete counts.</p></div>
-        <div class="source-links"><a href="./data/pageviews.json" download="attention-atlas.json">Download the data <span aria-hidden="true">↓</span></a><a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/examples/page-metrics.html">Wikimedia documentation <span aria-hidden="true">↗</span></a></div>
-      </section>
-    </main>
-  </div>
+    </div>
+    <section class="method" id="method" aria-labelledby="method-title">
+      <h2 id="method-title">About the data</h2>
+      <p>Wikimedia counts article views across desktop and mobile. One person can generate several views. Each UTC day enters the archive after a two-day reporting delay.</p>
+      <a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/examples/page-metrics.html">Wikimedia documentation <span aria-hidden="true">↗</span></a>
+    </section>
+  </main>
 </body>
 </html>

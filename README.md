@@ -4,11 +4,13 @@ Explore daily readership for six English Wikipedia articles about AI and voice t
 
 **[Open the live atlas](https://adabillions.github.io/attention-atlas/)** · [Download the dataset](https://raw.githubusercontent.com/adabillions/attention-atlas/main/data/pageviews.json)
 
-![Attention Atlas displaying daily readership and the article breakdown for 26 November 2026](preview.png)
+![Attention Atlas with the date navigator, readership chart, and daily article rankings](preview.png)
 
 ## Reading the chart
 
-Each point shows pageviews during one UTC day. The stacked view shows how much each article contributes to the total. The article table shows the count for the selected day and the change from the previous day.
+Choose any recorded UTC day with the calendar, or step one day at a time using the arrows beside it. The total and article rankings follow your selection. Switch between the 7-, 30-, and 90-day chart windows to see that same day in context.
+
+Each band in the chart shows one article’s contribution to the total. Select an article to see its trend on its own. The rankings show each article’s views for the selected day and the change from the previous day.
 
 The collection covers ChatGPT, artificial intelligence, large language models, speech recognition, speech synthesis, and machine translation. It uses Wikimedia’s `all-access` and `user` filters across desktop, mobile web, and mobile app traffic. A person can view an article more than once. The figures cover only these six English-language articles. [Wikimedia pageview definitions](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/concepts/page-views.html)
 
@@ -31,3 +33,11 @@ python3 -m http.server 8000
 Open `http://localhost:8000`. The collector uses Python’s standard library and Wikimedia’s public API.
 
 To test the cloud publisher in an isolated environment, install `requirements.txt` and run `python3 -m unittest discover -s tests/cloud -v`. These tests use temporary local Git repositories.
+
+With Node.js installed, use the following commands to test date selection, chart windows, and article totals on desktop and mobile.
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+node --test tests/date-navigation.cjs
+```

@@ -9,12 +9,12 @@ const longDate = new Intl.DateTimeFormat("en-GB", {
 const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const dayMs = 86400000;
 const palette = {
-  "chatgpt": "#6257ae",
-  "artificial-intelligence": "#5887b7",
-  "large-language-model": "#3c908e",
-  "speech-recognition": "#d9a052",
-  "speech-synthesis": "#ba718c",
-  "machine-translation": "#7c9665"
+  "chatgpt": "#5366cf",
+  "artificial-intelligence": "#6aa9ac",
+  "large-language-model": "#e6a14e",
+  "speech-recognition": "#bc81aa",
+  "speech-synthesis": "#8a87be",
+  "machine-translation": "#a6ae6c"
 };
 const svgNs = "http://www.w3.org/2000/svg";
 const chart = byId("chart");
@@ -22,6 +22,7 @@ const dateInput = byId("selected-date");
 let topics = [];
 let days = [];
 let period = 30;
+let windowStart = 0;
 let selectedIndex = 0;
 let activeTopic = null;
 let plot = null;
@@ -49,25 +50,16 @@ function swatch(topic) {
 }
 
 function chartWindow() {
-  const end = days.length - 1;
-  const firstDate = utc(days[end].date).getTime() - (period - 1) * dayMs;
-  const start = days.findIndex((day) => utc(day.date).getTime() >= firstDate);
-  return { start, end, items: days.slice(start) };
+  const end = Math.min(days.length - 1, windowStart + period - 1);
+  return { start: windowStart, end, items: days.slice(windowStart, end + 1) };
 }
 
 function setPeriod(value) {
   period = value;
-  const { start, end, items } = chartWindow();
-  selectedIndex = Math.max(start, Math.min(end, selectedIndex));
   for (const button of byId("periods").querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(Number(button.value) === value));
   }
-  dateInput.min = days[start].date;
-  dateInput.max = days[end].date;
-  byId("scope").textContent = activeTopic ? activeTopic.label + " on English Wikipedia" : topics.length + " English Wikipedia articles";
-  byId("trend-heading").textContent = items.length + "-day trend";
-  renderChart();
-  selectDay(selectedIndex);
+  selectDay(selectedIndex, true);
 }
 
 function upperBound(maximum) {
@@ -194,13 +186,30 @@ function renderRows() {
   });
   byId("ranking").replaceChildren(...rows);
 }
-function selectDay(index) {
+function selectDay(index, redraw = false) {
+  // Move the chart only far enough to include the selected observation.
+  const earliestStart = Math.max(0, index - period + 1);
+  const latestStart = Math.min(index, Math.max(0, days.length - period));
+  const start = Math.min(latestStart, Math.max(earliestStart, windowStart));
+  const windowChanged = start !== windowStart;
+  windowStart = start;
   selectedIndex = index;
+  if (redraw || windowChanged) {
+    const { end, items } = chartWindow();
+    byId("chart-dates").textContent = longDate.formatRange(utc(days[start].date), utc(days[end].date));
+    byId("scope").textContent = activeTopic ? activeTopic.label + " on English Wikipedia" : topics.length + " English Wikipedia articles";
+    byId("trend-heading").textContent = items.length + "-day trend";
+    renderChart();
+  } else {
+    drawMarker();
+  }
   const day = days[index];
   byId("total").textContent = number.format(plot.totals[index - plot.start]);
   byId("read-date").textContent = longDate.format(utc(day.date));
-  dateInput.value = day.date;
-  drawMarker();
+  if (dateInput.value !== day.date) dateInput.value = day.date;
+  byId("previous-day").disabled = index === 0;
+  byId("next-day").disabled = index === days.length - 1;
+  byId("date-notice").textContent = "";
   renderRows();
 }
 function initialize(data) {
@@ -208,7 +217,9 @@ function initialize(data) {
   topics = data.topics;
   days = data.days;
   if (!days.length || !topics.length) {
+    byId("dashboard").hidden = true;
     byId("status").hidden = false;
+    byId("status").dataset.state = "empty";
     byId("status").textContent = "The archive has no complete days yet. Check again after the next daily update.";
     return;
   }
@@ -218,6 +229,9 @@ function initialize(data) {
     throw Error("Incomplete archive");
   }
   selectedIndex = days.length - 1;
+  windowStart = selectedIndex;
+  dateInput.min = days[0].date;
+  dateInput.max = days[selectedIndex].date;
   activeTopic = null;
   byId("legend").replaceChildren(...topics.map((topic) => {
     const button = textTag("button", topic.label);
@@ -237,17 +251,28 @@ function initialize(data) {
     const button = textTag("button", Math.min(days.length, value) + "D");
     button.type = "button";
     button.value = value;
-    button.setAttribute("aria-label", "Show the last " + Math.min(days.length, value) + " days");
+    button.setAttribute("aria-label", "Show " + Math.min(days.length, value) + " days");
     button.addEventListener("click", () => setPeriod(value));
     byId("periods").append(button);
   }
   byId("status").hidden = true;
   byId("dashboard").hidden = false;
   setPeriod(Math.min(30, options[options.length - 1]));
-  dateInput.onchange = () => {
+  function applyDate() {
     const index = days.findIndex((day) => day.date === dateInput.value);
-    selectDay(index >= plot.start ? index : selectedIndex);
+    if (index >= 0 && index !== selectedIndex) selectDay(index);
+  }
+  dateInput.oninput = applyDate;
+  dateInput.onchange = applyDate;
+  dateInput.onblur = () => {
+    if (dateInput.value !== days[selectedIndex].date) {
+      dateInput.value = days[selectedIndex].date;
+      byId("date-notice").textContent = "Choose an archive date between " +
+        longDate.format(utc(dateInput.min)) + " and " + longDate.format(utc(dateInput.max)) + ".";
+    }
   };
+  byId("previous-day").onclick = () => selectDay(selectedIndex - 1);
+  byId("next-day").onclick = () => selectDay(selectedIndex + 1);
   if (chartObserver) chartObserver.disconnect();
   chartObserver = new ResizeObserver(() => renderChart());
   chartObserver.observe(chart);
@@ -255,6 +280,7 @@ function initialize(data) {
 
 async function load() {
   const status = byId("status");
+  status.dataset.state = "loading";
   status.textContent = "Loading the readership archive…";
   const relative = "./data/pageviews.json";
   const official = location.hostname === "adabillions.github.io" && location.pathname.startsWith("/attention-atlas/");
@@ -277,6 +303,7 @@ async function load() {
   }
   byId("dashboard").hidden = true;
   status.hidden = false;
+  status.dataset.state = "error";
   status.textContent = "The readership archive could not be loaded.";
   const retry = textTag("button", "Try again");
   retry.type = "button";
