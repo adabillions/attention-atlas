@@ -1,96 +1,92 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fafaf7">
-  <meta name="description" content="Compare English Wikipedia readership for six articles on AI and voice technology over 7, 30 or 90 days.">
-  <title>Attention Atlas · Wikipedia readership</title>
-  <link rel="stylesheet" href="./style.css?v=3">
-  <script defer src="./app.js?v=3"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#faf9f3">
+<title>Attention Atlas — AI on Wikipedia</title>
+<meta name="description" content="Explore six English Wikipedia articles on AI and voice technology in a circular chart of daily pageviews. An interactive data study by Ada Builds.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle fill='none' stroke='%23ed4c27' stroke-width='6' cx='16' cy='16' r='13'/%3E%3Ccircle fill='%23222523' cx='16' cy='16' r='7'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css?v=4">
+<script src="./app.js?v=4" defer></script>
+<link rel="canonical" href="https://adabillions.github.io/attention-atlas/">
+<meta property="og:title" content="Attention Atlas | Ada Builds">
+<meta property="og:image" content="https://adabillions.github.io/attention-atlas/preview.png">
 </head>
 <body>
-  <a class="skip" href="#report">Skip to report</a>
-  <div class="sheet">
-    <header class="masthead">
-      <div class="identity">
-        <h1>Attention Atlas</h1>
-        <p>Wikipedia readership for AI and voice technology</p>
-      </div>
-      <nav aria-label="Publication">
-        <a href="#method">Data notes</a>
-        <a href="https://github.com/adabillions/attention-atlas">GitHub</a>
-      </nav>
-    </header>
-
-    <main id="report">
-      <p id="status" class="status" role="status" data-state="loading">Loading the readership archive…</p>
-      <noscript><p>Enable JavaScript to explore the report, or <a href="./data/pageviews.json">open the archive</a>.</p></noscript>
-      <div id="dashboard" hidden>
-        <div class="controls">
-          <fieldset id="periods">
-            <legend>Reporting window</legend>
-          </fieldset>
-          <div class="date-field">
-            <label for="selected-date">Ending date <span>(UTC)</span></label>
-            <div class="date-switcher">
-              <button id="previous-day" type="button" aria-label="Previous day" title="Previous day"><span class="left-arrow" aria-hidden="true"></span></button>
-              <input id="selected-date" type="date" aria-describedby="date-notice">
-              <button id="next-day" type="button" aria-label="Next day" title="Next day"><span class="right-arrow" aria-hidden="true"></span></button>
-            </div>
-            <p id="date-notice" role="status"></p>
-          </div>
-          <div class="article-field">
-            <label for="topic-filter">Article</label>
-            <select id="topic-filter"><option>All six articles</option></select>
-          </div>
-          <p class="latest">Archive through <span id="archive-end"></span></p>
-        </div>
-
-        <div class="report-grid">
-          <section class="series" aria-labelledby="report-title">
-            <h2 id="report-title">Pageviews in this period</h2>
-            <p id="total" class="total" aria-live="polite" aria-atomic="true"></p>
-            <p class="scope"><span id="scope"></span><span id="chart-dates"></span></p>
-
-            <section class="daily" aria-labelledby="chart-title">
-              <div class="chart-heading">
-                <h3 id="chart-title">Daily pageviews</h3>
-                <p class="point-reading"><span id="read-date"></span><strong id="day-total"></strong></p>
-              </div>
-              <div id="chart" class="chart"></div>
-            </section>
-          </section>
-
-          <section class="ranking" aria-labelledby="ranking-title">
-            <div class="ranking-heading">
-              <h2 id="ranking-title">Article rankings</h2>
-              <p>All six articles over this period</p>
-            </div>
-            <table>
-              <thead><tr>
-                <th scope="col">Article</th>
-                <th scope="col" class="trend-col" id="trend-heading">Trend</th>
-                <th scope="col" class="right">Pageviews</th>
-                <th scope="col" class="right">Share</th>
-              </tr></thead>
-              <tbody id="ranking"></tbody>
-            </table>
-          </section>
-        </div>
-      </div>
-    </main>
-
-    <footer id="method">
-      <div class="method-text">
-        <h2>Data notes</h2>
-        <p>Figures count views on English Wikipedia, including repeat visits. Wikimedia reports in UTC. The archive allows two days for complete counts.</p>
-      </div>
-      <div class="source-links">
-        <a href="./data/pageviews.json" download="attention-atlas.json">Download data</a>
-        <a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/examples/page-metrics.html">Wikimedia documentation</a>
-      </div>
-    </footer>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="downicon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5m-14 6v4h18v-4"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M12 11v5m0-9v.3"/></symbol>
+<symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M0 12h24m-12-12v24"/></symbol>
+</defs></svg>
+<div class="paper">
+<header>
+ <div class="brand"><h1>Attention Atlas</h1></div>
+ <div class="descriptor">AI &amp; voice technology<br> on English Wikipedia</div>
+ <nav>
+  <button id="about" aria-label="Reading guide and data sources"><svg class="icon"><use href="#info"/></svg><span>Reading guide</span></button>
+  <button id="download" aria-label="Export selected daily pageviews as CSV" disabled><svg class="icon"><use href="#downicon"/></svg><span>Export CSV</span></button>
+  <a class="back" aria-label="Back to Ada Builds" href="https://adabuilds.com/work/attention-atlas/"><svg class="icon flip"><use href="#arrow"/></svg>Ada Builds</a>
+ </nav>
+</header>
+<p id="status" role="status">Loading the readership archive…</p>
+<noscript><a href="./data/pageviews.json">Read the archive as JSON</a></noscript>
+<main id="atlas" hidden>
+ <div class="controls">
+  <div id="periods" class="periods" aria-label="Reporting window" role="group">
+   <button value="7" aria-label="Show 7 days" data-days="7">7 days</button>
+   <button value="30" aria-label="Show 30 days" data-days="30">30 days</button>
+   <button value="90" aria-label="Show 90 days" data-days="90">90 days</button>
   </div>
+  <div class="dateControls">
+   <label class="end" for="selected-date">Ending</label>
+   <div class="dateEdge">
+    <button type="button" id="previous-day" title="Previous day" aria-label="Previous day"><svg class="icon"><use href="#left"/></svg></button>
+    <label class="dateLabel"><svg class="icon"><use href="#calendar"/></svg><span id="dateText"></span><input type="date" id="selected-date" aria-describedby="date-notice" aria-label="Final day of the period, UTC"></label>
+    <button type="button" id="next-day" title="Next day" aria-label="Next day"><svg class="icon flip"><use href="#left"/></svg></button>
+   </div>
+  </div>
+ </div>
+ <figure>
+  <div class="disc">
+   <svg id="chart" viewBox="-385 -384 770 768" aria-label="Daily pageviews by article" aria-describedby="chartHelp" role="slider" tabindex="0" aria-valuemin="1">
+    <g id="tracks"></g><g id="labels"></g><g id="highlight" pointer-events="none"></g>
+   </svg>
+   <div class="hub" aria-hidden="true"><span id="hubTop"></span><span id="hubValue"></span><span id="hubLabel"></span></div>
+  </div>
+  <figcaption id="chartHelp"><div class="day-reference"><span id="read-date"></span> · <strong id="day-total"></strong> views<button id="resetDay" hidden><svg class="icon"><use href="#close"/></svg>Clear day</button></div><span class="detail-help">Each ring scales to its own peak. <span id="instruction">Select a day to explore.</span></span></figcaption>
+ </figure>
+ <section id="report" aria-label="Pageviews in this period">
+  <div class="measurement">
+   <output id="date-notice" role="status"></output>
+   <p id="scope"><span id="chart-dates"></span></p>
+   <p id="total"></p>
+   <div class="description"><div id="metric"><span id="prefix">pageviews across</span> <div class="pick"><select id="topic-filter" aria-label="Article"></select><svg class="icon"><use href="#left"/></svg></div></div></div>
+  </div>
+  <table id="table" aria-label="Article rankings in this period"><thead><tr class="tablehead">
+   <th class="articleTitle">Article</th><th class="trend">Trend</th><th>Views</th><th>Share</th>
+  </tr></thead><tbody id="ranking"></tbody></table>
+  <div class="note"><span id="compare"></span><button id="reset" hidden>Show all</button></div>
+  <output class="sr" id="live" aria-live="polite"></output>
+ </section>
+</main>
+<footer>
+ <span>Source &nbsp; <a href="./data/pageviews.json" target="_blank" rel="noopener">Wikimedia pageviews<svg class="icon external"><use href="#arrow"/></svg></a></span>
+ <span id="span"></span>
+</footer>
+</div>
+<dialog id="notes" aria-labelledby="guide"><div class="dialoghead"><h2 id="guide">Reading the atlas</h2><button id="dismiss" aria-label="Close guide"><svg class="icon"><use href="#close"/></svg></button></div>
+<p>Each ring represents one English Wikipedia article. Start at the top and move clockwise, one day at a time. The article list follows the rings from the outside in.</p>
+<p>Within a ring, the longest bar is that article’s busiest day in the selected period. A half-length bar has half as many views. Use the figures in the table to compare articles.</p>
+<p>Pick a date on the wheel to hold its counts. Use the arrow keys to move by one day and Escape to return to the period. Choose an article under the total or select rows to compare a group. Each share uses all six articles as its denominator. The table keeps the full period in view while you explore a single day.</p>
+<h3>Data and coverage</h3>
+<p id="coverage"></p>
+<p>The Wikimedia Pageviews API counts visits on desktop, mobile web and mobile apps with the <code>user</code> filter. Repeat views count. Dates use UTC. If part of the period is missing, only recorded days count.</p>
+<h3>Wikipedia articles</h3><div id="article-links"></div><div class="links"><a href="https://github.com/adabillions/attention-atlas" target="_blank" rel="noopener">GitHub ↗</a><a id="json" download="pageviews.json" href="./data/pageviews.json">Download JSON</a><a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/concepts/page-views.html" target="_blank" rel="noopener">Wikimedia definitions ↗</a></div></dialog>
 </body>
 </html>

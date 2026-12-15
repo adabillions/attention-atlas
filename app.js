@@ -1,340 +1,581 @@
-"use strict";
+'use strict'
+const $ = (s) => document.querySelector(s),
+  all = (s) => [...document.querySelectorAll(s)]
 
-const byId = (id) => document.getElementById(id);
-const number = new Intl.NumberFormat("en-US");
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
-const longDate = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric", month: "short", year: "numeric", timeZone: "UTC"
-});
-const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const dayMs = 86400000;
-const periods = [7, 30, 90];
-const svgNs = "http://www.w3.org/2000/svg";
-const chart = byId("chart");
-const dateInput = byId("selected-date");
-const topicInput = byId("topic-filter");
-let topics, days, activeTopic, endIndex, period, report, inspected, plot, chartObserver;
-
-function utc(date) { return new Date(date + "T00:00:00Z"); }
-function svgTag(tag, attributes) {
-  const element = document.createElementNS(svgNs, tag);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-  return element;
+const utc = (value) => new Date(value + 'T00:00:00Z')
+const longDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
+const dayMs = 86400000
+const byId = (id) => document.getElementById(id)
+const dateInput = byId('selected-date'),
+  topicInput = byId('topic-filter')
+function textTag(tag, text) {
+  const el = document.createElement(tag)
+  el.textContent = text
+  return el
 }
-function textTag(tag, value, className) {
-  const element = document.createElement(tag);
-  element.textContent = value;
-  if (className) element.className = className;
-  return element;
-}
-
-// Apply the inclusive UTC cutoff before summing. Never fill missing dates with zero.
-function calculateReport() {
-  const end = days[endIndex].date;
-  const cutoff = new Date(utc(end).getTime() - (period - 1) * dayMs).toISOString().slice(0, 10);
-  let start = endIndex;
-  while (start > 0 && days[start - 1].date >= cutoff) start--;
-  const items = days.slice(start, endIndex + 1);
-  const totals = new Map(topics.map(topic => [topic.id, 0]));
-  const daily = items.map(day => {
-    let allViews = 0;
-    for (const { id } of topics) {
-      totals.set(id, totals.get(id) + day.views[id]);
-      allViews += day.views[id];
-    }
-    return activeTopic ? day.views[activeTopic.id] : allViews;
-  });
-  const allViews = [...totals.values()].reduce((sum, value) => sum + value, 0);
-  return { items, daily, totals, allViews, total: activeTopic ? totals.get(activeTopic.id) : allViews };
-}
-
-function axisMaximum(max) {
-  const base = 10 ** Math.floor(Math.log10(Math.max(1, max)));
-  const step = Math.max(1, base / 2);
-  return Math.max(2, Math.ceil(max / step) * step);
-}
-
-function drawMarker() {
-  const x = plot.positions[inspected], y = plot.y(report.daily[inspected]);
-  plot.marker.setAttribute("x1", x);
-  plot.marker.setAttribute("x2", x);
-  plot.dot.setAttribute("cx", x);
-  plot.dot.setAttribute("cy", y);
-  const day = longDate.format(utc(report.items[inspected].date));
-  const views = number.format(report.daily[inspected]);
-  plot.svg.setAttribute("aria-valuenow", inspected + 1);
-  plot.svg.setAttribute("aria-valuetext", day + ", " + views + " pageviews");
-  byId("read-date").textContent = day;
-  byId("day-total").textContent = views;
-}
-
-function chartSegments(points, items) {
-  const segments = [];
-  for (const [i, point] of points.entries()) {
-    if (i === 0 || utc(items[i].date) - utc(items[i - 1].date) !== dayMs) segments.push([]);
-    segments.at(-1).push(point);
-  }
-  return segments;
-}
-
-function renderChart() {
-  const { items, daily } = report;
-  const width = Math.max(180, chart.clientWidth);
-  const height = Math.max(150, chart.clientHeight);
-  const left = 43, right = width - 11, top = 12, bottom = height - 27;
-  const times = items.map(day => utc(day.date).getTime());
-  const span = times.at(-1) - times[0];
-  const positions = times.map(time => span ? left + (right - left) * (time - times[0]) / span : (left + right) / 2);
-  const ceiling = axisMaximum(Math.max(...daily));
-  const y = value => bottom - value / ceiling * (bottom - top);
-  const hadFocus = document.activeElement === plot?.svg;
-  const svg = svgTag("svg", { viewBox: [0, 0, width, height].join(" "), tabindex: "0", role: "slider",
-    "aria-label": "Inspect daily pageviews within this reporting period", "aria-valuemin": 1, "aria-valuemax": items.length });
-  for (const fraction of [0, .5, 1]) {
-    const at = y(ceiling * fraction);
-    svg.append(svgTag("line", { x1: left, y1: at, x2: right, y2: at, stroke: "var(--grid)" }));
-    const label = svgTag("text", { x: left - 7, y: at + 4, fill: "var(--axis)", "font-size": 11, "text-anchor": "end" });
-    label.textContent = compact.format(ceiling * fraction);
-    svg.append(label);
-  }
-
-  const points = daily.map((value, index) => [positions[index], y(value)]);
-  for (const segment of chartSegments(points, items)) {
-    if (segment.length === 1) {
-      svg.append(svgTag("circle", { cx: segment[0][0], cy: segment[0][1], r: 3, fill: "var(--data)" }));
-      continue;
-    }
-    const path = segment.map(([x, v], i) => (i ? "L" : "M") + x.toFixed(2) + " " + v.toFixed(2)).join(" ");
-    svg.append(svgTag("path", { d: path + " L" + segment.at(-1)[0] + " " + bottom + " L" + segment[0][0] + " " + bottom + " Z", fill: "var(--chart-fill)" }));
-    svg.append(svgTag("path", { d: path, fill: "none", stroke: "var(--data)", "stroke-width": 2.4,
-      "stroke-linejoin": "round", "stroke-linecap": "round" }));
-  }
-  const ticks = Math.min(items.length, width < 430 ? 3 : 5);
-  for (let tick = 0; tick < ticks; tick++) {
-    const i = ticks === 1 ? 0 : Math.round(tick * (items.length - 1) / (ticks - 1));
-    const anchor = ticks === 1 ? "middle" : tick === 0 ? "start" : tick === ticks - 1 ? "end" : "middle";
-    const label = svgTag("text", { x: positions[i], y: height - 4, fill: "var(--axis)", "font-size": 11, "text-anchor": anchor });
-    label.textContent = shortDate.format(utc(items[i].date));
-    svg.append(label);
-  }
-
-  const marker = svgTag("line", { y1: top, y2: bottom, stroke: "var(--axis)", "stroke-dasharray": "2 4" });
-  const dot = svgTag("circle", { r: 4, fill: "var(--data)", stroke: "white", "stroke-width": 1.5 });
-  svg.append(marker, dot);
-  plot = { svg, marker, dot, positions, y };
-  function inspectPointer(event) {
-    const bounds = svg.getBoundingClientRect();
-    const point = (event.clientX - bounds.left) * width / bounds.width;
-    inspected = positions.reduce((best, x, i) => Math.abs(x - point) < Math.abs(positions[best] - point) ? i : best, 0);
-    drawMarker();
-  }
-  svg.addEventListener("pointerdown", inspectPointer);
-  svg.addEventListener("pointermove", event => { if (event.pointerType === "mouse") inspectPointer(event); });
-  svg.addEventListener("keydown", event => {
-    let target;
-    if (event.key === "ArrowRight" || event.key === "ArrowUp") target = inspected + 1;
-    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") target = inspected - 1;
-    else if (event.key === "Home") target = 0;
-    else if (event.key === "End") target = items.length - 1;
-    else return;
-    event.preventDefault();
-    inspected = Math.max(0, Math.min(items.length - 1, target));
-    drawMarker();
-  });
-  chart.replaceChildren(svg);
-  if (hadFocus) svg.focus({ preventScroll: true });
-  drawMarker();
-}
-
-function sparkline(id) {
-  const values = report.items.map(day => day.views[id]);
-  const times = report.items.map(day => utc(day.date).getTime());
-  const span = times.at(-1) - times[0];
-  const min = Math.min(...values), max = Math.max(...values);
-  const points = values.map((v, i) => [span ? 2 + 91 * (times[i] - times[0]) / span : 47,
-    max === min ? 11 : 20 - (v - min) * 17 / (max - min)]);
-  const svg = svgTag("svg", { viewBox: "0 0 95 23", class: "spark", "aria-hidden": "true" });
-  for (const segment of chartSegments(points, report.items)) {
-    if (segment.length === 1) svg.append(svgTag("circle", { cx: segment[0][0], cy: segment[0][1], r: 2, fill: "currentColor" }));
-    else svg.append(svgTag("polyline", { points: segment.map(p => p.join(",")).join(" "), fill: "none", stroke: "currentColor",
-      "stroke-width": 1.7, "stroke-linejoin": "round" }));
-  }
-  return svg;
-}
-
-function renderRows() {
-  const sorted = [...topics].sort((a, b) => report.totals.get(b.id) - report.totals.get(a.id) || a.label.localeCompare(b.label));
-  const rows = sorted.map(topic => {
-    const link = textTag("a", topic.label, "topic");
-    link.href = "https://en.wikipedia.org/wiki/" + encodeURIComponent(topic.title);
-    const name = document.createElement("td");
-    name.append(link);
-    const trend = textTag("td", "", "trend-col");
-    trend.append(sparkline(topic.id));
-    const count = report.totals.get(topic.id);
-    const share = report.allViews ? count / report.allViews : 0;
-    const cell = textTag("td", "", "right share-cell");
-    cell.style.setProperty("--share", (share * 100).toFixed(2) + "%");
-    const meter = textTag("span", "", "share-meter");
-    meter.setAttribute("aria-hidden", "true");
-    cell.append(meter, textTag("span", report.allViews ? percent.format(share) : "—", "share-value"));
-    const row = document.createElement("tr");
-    row.classList.toggle("is-active", activeTopic?.id === topic.id);
-    row.append(name, trend, textTag("td", number.format(count), "right"), cell);
-    return row;
-  });
-  byId("ranking").replaceChildren(...rows);
-}
-
-function renderReport() {
-  report = calculateReport();
-  inspected = report.items.length - 1;
-  const first = utc(report.items[0].date), last = utc(report.items.at(-1).date);
-  const available = report.items.length;
-  const coverage = available < period ? available + " of " + period + " days available" : period + " days";
-  byId("chart-dates").textContent = longDate.formatRange(first, last) + " · " + coverage;
-  byId("scope").textContent = topicInput.selectedOptions[0].textContent;
-  byId("total").textContent = number.format(report.total);
-  const selectedDate = days[endIndex].date;
-  if (dateInput.value !== selectedDate) dateInput.value = selectedDate;
-  byId("previous-day").disabled = endIndex === 0;
-  byId("next-day").disabled = endIndex === days.length - 1;
-  for (const button of byId("periods").querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String(Number(button.value) === period));
-  }
-  renderRows();
-  renderChart();
-}
-
-function showSelection() {
-  byId("date-notice").textContent = "";
-  renderReport();
-  const url = new URL(location.href);
-  url.searchParams.set("end", days[endIndex].date);
-  url.searchParams.set("days", String(period));
-  if (activeTopic) url.searchParams.set("topic", activeTopic.id);
-  else url.searchParams.delete("topic");
-  history.replaceState(null, "", url);
-}
-
-function initialize(data) {
-  if (data.version !== 1 || !Array.isArray(data.topics) || !Array.isArray(data.days)) throw Error("Unexpected archive format");
-  topics = data.topics;
-  days = data.days;
+function initialize(archive) {
+  if (archive?.version !== 1 || !Array.isArray(archive.topics) || !Array.isArray(archive.days))
+    throw Error('Unexpected archive format')
+  const { days, topics } = archive
   if (!days.length || !topics.length) {
-    byId("dashboard").hidden = true;
-    byId("status").hidden = false;
-    byId("status").dataset.state = "empty";
-    byId("status").textContent = "The archive has no complete days yet. Check again after the next daily update.";
-    return;
+    $('#status').textContent =
+      'The archive has no complete days yet. Check again after the next daily update.'
+    $('#status').hidden = false
+    return
   }
-  if (!topics.every(topic => ["id", "title", "label"].every(key => typeof topic[key] === "string")) ||
-      new Set(topics.map(t => t.id)).size !== topics.length ||
-      !days.every((day, i) => /^\d{4}-\d{2}-\d{2}$/.test(day.date) && Number.isFinite(utc(day.date).getTime()) &&
-        utc(day.date).toISOString().slice(0, 10) === day.date && (!i || day.date > days[i - 1].date) &&
-        topics.every(topic => Number.isSafeInteger(day.views?.[topic.id]) && day.views[topic.id] >= 0))) {
-    throw Error("Invalid archive observations");
+  if (
+    topics.length > 6 ||
+    !topics.every(
+      (t) =>
+        typeof t.label === 'string' &&
+        typeof t.title === 'string' &&
+        typeof t.id === 'string' &&
+        /^[a-z0-9-]+$/i.test(t.id),
+    ) ||
+    new Set(topics.map((t) => t.id)).size !== topics.length ||
+    !days.every(
+      (d, i) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(d.date) &&
+        Number.isFinite(+utc(d.date)) &&
+        utc(d.date).toISOString().slice(0, 10) === d.date &&
+        (!i || days[i - 1].date < d.date) &&
+        topics.every((t) => Number.isSafeInteger(d.views?.[t.id]) && d.views[t.id] >= 0),
+    )
+  )
+    throw Error('Invalid archive observations')
+  const start = days[0].date,
+    last = days.at(-1).date
+  const colors = ['#fa4c27', '#e1a316', '#7652b5', '#127498', '#2447ca', '#078269']
+  const series = topics.map((t, i) => ({ ...t, color: colors[i] }))
+  const fmt = (n) => n.toLocaleString('en-US'),
+    dateObj = (s) => new Date(s + 'T00:00:00Z')
+  const dateFmt = (iso, year = true) =>
+    dateObj(iso).toLocaleDateString('en-GB', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+      year: year ? 'numeric' : undefined,
+    })
+  const periodName = (a, b) => dateFmt(a, a.slice(0, 4) !== b.slice(0, 4)) + ' – ' + dateFmt(b)
+  const DEG = Math.PI / 180
+  const xy = (rad, angle) =>
+    [rad * Math.sin(angle * DEG), -rad * Math.cos(angle * DEG)].map((n) => Number(n.toFixed(2)))
+  const sector = (inner, outer, a, b) =>
+    'M' +
+    xy(inner, a) +
+    'L' +
+    xy(outer, a) +
+    ' A' +
+    outer +
+    ' ' +
+    outer +
+    ' 0 ' +
+    (b - a > 180 ? 1 : 0) +
+    ' 1 ' +
+    xy(outer, b) +
+    'L' +
+    xy(inner, b) +
+    ' A' +
+    inner +
+    ' ' +
+    inner +
+    ' 0 ' +
+    (b - a > 180 ? 1 : 0) +
+    ' 0 ' +
+    xy(inner, a) +
+    'Z'
+  const line = (inner, outer, a, kind = 'tick') => {
+    const [x, y] = xy(inner, a),
+      [x2, y2] = xy(outer, a)
+    return '<path class="' + kind + '" d="M' + x + ' ' + y + 'L' + x2 + ' ' + y2 + '"/>'
   }
+  const ids = series.map((t) => t.id),
+    params = new URLSearchParams(location.search)
 
-  const params = new URLSearchParams(location.search);
-  const notices = [];
-  const requestedEnd = days.findIndex(day => day.date === params.get("end"));
-  endIndex = requestedEnd < 0 ? days.length - 1 : requestedEnd;
-  const requestedDays = periods.find(n => String(n) === params.get("days"));
-  period = requestedDays || 30;
-  activeTopic = topics.find(topic => topic.id === params.get("topic")) || null;
-  if (params.has("days") && !requestedDays) {
-    notices.push("That period is unavailable. Showing 30 days.");
+  const notices = []
+  const spanParam = Number(params.get('days'))
+  let span = [7, 30, 90].includes(spanParam) ? spanParam : 90
+  if (params.has('days') && spanParam !== span)
+    notices.push('That period is unavailable. Showing 90 days.')
+  let end = days.findIndex((d) => d.date === params.get('end'))
+  if (end < 0) {
+    end = days.length - 1
+    if (params.has('end'))
+      notices.push('No observation for the requested date. Showing ' + dateFmt(last) + '.')
   }
-  if (params.has("end") && requestedEnd < 0) {
-    notices.push("No observation for the requested date. Showing " + longDate.format(utc(days[endIndex].date)) + ".");
-  }
-  if (params.has("topic") && !activeTopic) notices.push("That article is unavailable. Showing all articles.");
-  dateInput.min = days[0].date;
-  dateInput.max = days.at(-1).date;
-  byId("archive-end").textContent = longDate.format(utc(days.at(-1).date));
-
-  const allLabel = topics.length === 6 ? "All six articles" : "All " + topics.length + " articles";
-  topicInput.replaceChildren(new Option(allLabel, ""), ...topics.map(t => new Option(t.label, t.id)));
-  topicInput.value = activeTopic?.id || "";
+  const requested = (params.get('topics') || params.get('topic') || '').split(',').filter(Boolean)
+  let selected = new Set(requested.filter((id) => ids.includes(id)))
+  if (requested.some((id) => !ids.includes(id))) notices.push('Unavailable articles were skipped.')
+  if (!selected.size) selected = new Set(ids)
+  let rows,
+    ordered,
+    step,
+    locked = null,
+    preview = null
+  const chart = $('#chart'),
+    table = $('#ranking')
+  $('#span').textContent = 'Archive   ' + periodName(start, last) + '  ·  UTC'
+  $('#coverage').textContent =
+    'The archive contains ' +
+    days.length +
+    ' recorded days from ' +
+    dateFmt(start) +
+    ' to ' +
+    dateFmt(last) +
+    '.'
+  $('#article-links').replaceChildren(
+    ...topics.map((t) => {
+      const a = textTag('a', t.label + ' ↗')
+      a.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(t.title)
+      a.target = '_blank'
+      a.rel = 'noopener'
+      return a
+    }),
+  )
+  const custom = new Option('Selected articles', 'group')
+  custom.disabled = true
+  topicInput.replaceChildren(
+    new Option('all ' + ids.length + ' articles', ''),
+    ...topics.map((t) => new Option(t.label, t.id)),
+    custom,
+  )
   topicInput.onchange = () => {
-    activeTopic = topics.find(t => t.id === topicInput.value) || null;
-    showSelection();
-  };
-  byId("periods").querySelectorAll("button").forEach(button => button.remove());
-  for (const n of periods) {
-    const button = textTag("button", n + " days");
-    button.type = "button";
-    button.value = n;
-    button.setAttribute("aria-label", "Show " + n + " days");
-    button.onclick = () => {
-      if (period === n) return;
-      period = n;
-      showSelection();
-    };
-    byId("periods").append(button);
+    selected = new Set(topicInput.value ? [topicInput.value] : ids)
+    reflect()
+    url()
   }
-  const boundsMessage = "Choose a recorded date between " + longDate.format(utc(dateInput.min)) +
-    " and " + longDate.format(utc(dateInput.max)) + ".";
-  function applyDate() {
-    const index = days.findIndex(day => day.date === dateInput.value);
-    if (index < 0) {
-      byId("date-notice").textContent = dateInput.value ? boundsMessage : "";
-      return;
-    }
-    byId("date-notice").textContent = "";
-    if (index !== endIndex) { endIndex = index; showSelection(); }
-  }
-  dateInput.oninput = applyDate;
-  dateInput.onchange = applyDate;
-  dateInput.onblur = () => {
-    if (dateInput.value !== days[endIndex].date) {
-      dateInput.value = days[endIndex].date;
-      byId("date-notice").textContent = boundsMessage;
-    }
-  };
-  byId("previous-day").onclick = () => { endIndex--; showSelection(); };
-  byId("next-day").onclick = () => { endIndex++; showSelection(); };
-  byId("status").hidden = true;
-  byId("dashboard").hidden = false;
-  renderReport();
-  byId("date-notice").textContent = notices.join(" ");
-  chartObserver?.disconnect();
-  chartObserver = new ResizeObserver(renderChart);
-  chartObserver.observe(chart);
-}
-
-async function load() {
-  const status = byId("status");
-  status.dataset.state = "loading";
-  status.textContent = "Loading the readership archive…";
-  const relative = "./data/pageviews.json";
-  const official = location.hostname === "adabillions.github.io" && location.pathname.startsWith("/attention-atlas/");
-  const raw = "https://raw.githubusercontent.com/adabillions/attention-atlas/main/data/pageviews.json";
-  for (const url of official ? [raw, relative] : [relative]) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
+  function url() {
+    $('#date-notice').textContent = ''
+    const url = new URL(location.href)
+    const q = url.searchParams
+    q.set('days', span)
+    q.set('end', days[end].date)
+    q.delete('topics')
+    q.delete('topic')
+    if (selected.size === 1) q.set('topic', [...selected][0])
+    else if (selected.size < ids.length) q.set('topics', ids.filter((id) => selected.has(id)).join(','))
     try {
-      const response = await fetch(url, { signal: controller.signal, cache: "no-cache" });
-      if (!response.ok) throw Error("Archive request failed");
-      const body = await response.text();
-      initialize(JSON.parse(body));
-      const download = document.querySelector("a[download]");
-      if (download.href.startsWith("blob:")) URL.revokeObjectURL(download.href);
-      download.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
-      return;
+      history.replaceState(null, '', url)
+    } catch {}
+  }
+  function chartView() {
+    step = 352 / rows.length
+    const tracks = [],
+      labels = []
+    const ringGap = 37
+    for (const [k, t] of ordered.entries()) {
+      const r = Number((326 - (k + 1) * ringGap + 2).toFixed(2)),
+        width = ringGap - 4
+      const strokes = t.values
+        .map((v, i) => {
+          const h = Number(((width * v) / (t.peak || 1)).toFixed(2))
+          const a = 4 + i * step,
+            gap = Math.min(0.16, step * 0.06)
+          return sector(r, Number((r + h).toFixed(2)), a + gap, a + step - gap)
+        })
+        .join('')
+      tracks.push(
+        '<g class="ring" data-key="' +
+          t.id +
+          '" fill="' +
+          t.color +
+          '"><path opacity=".09" d="' +
+          sector(r, r + width, 4, 356) +
+          '"/><path d="' +
+          strokes +
+          '"/></g>',
+      )
+    }
+    const stride = rows.length <= 7 ? 1 : rows.length <= 30 ? 5 : 15
+    for (let i = 0; i < rows.length; i++) {
+      const a = 4 + (i + 0.5) * step,
+        bold = i % stride === 0
+      labels.push(line(332, bold ? 345 : 337, a, bold ? 'bold' : 'tick'))
+      if (!bold) continue
+      const [x, y] = xy(359, a),
+        angle = a > 90 && a < 270 ? a + 180 : a
+      labels.push(
+        '<text text-anchor="middle" dominant-baseline="central" transform="translate(' +
+          x +
+          ' ' +
+          y +
+          ') rotate(' +
+          angle +
+          ')">' +
+          dateFmt(rows[i].date, false) +
+          '</text>',
+      )
+    }
+    // The break at the top separates the first date from the final date.
+    labels.push('<path d="M-5 -334L0 -326L5 -334Z" fill="#282920"/>')
+    $('#labels').innerHTML = labels.join('')
+    $('#tracks').innerHTML = tracks.join('')
+    chart.setAttribute('aria-valuemax', rows.length)
+  }
+
+  function spark(t) {
+    const min = Math.min(...t.values),
+      range = t.peak - min || 1
+    const first = +utc(rows[0].date),
+      interval = +utc(rows.at(-1).date) - first
+    t.pts = t.values.map((v, i) => [
+      interval ? (106 * (+utc(rows[i].date) - first)) / interval : 53,
+      26 - ((v - min) * 23) / range,
+    ])
+    const segments = []
+    t.pts.forEach((pt, i) => {
+      if (!i || utc(rows[i].date) - utc(rows[i - 1].date) !== dayMs) segments.push([])
+      segments.at(-1).push(pt)
+    })
+    const paths = segments
+      .map((pts) => {
+        if (pts.length === 1)
+          return '<circle fill="' + t.color + '" r="2" cx="' + pts[0][0] + '" cy="' + pts[0][1] + '"/>'
+        const path = 'M' + pts.map((p) => p.map((x) => +x.toFixed(2))).join('L')
+        return (
+          '<path fill="' +
+          t.color +
+          '" opacity=".095" d="' +
+          path +
+          'L' +
+          pts.at(-1)[0] +
+          ' 29H' +
+          pts[0][0] +
+          'Z"/><path d="' +
+          path +
+          '" stroke="' +
+          t.color +
+          '" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+      })
+      .join('')
+    return (
+      '<svg class="spark" viewBox="-2 0 110 29" preserveAspectRatio="none" aria-hidden="true">' +
+      paths +
+      '<circle class="dot" fill="' +
+      t.color +
+      '" r="0"/></svg>'
+    )
+  }
+  function tableView() {
+    const allViews = ordered.reduce((sum, t) => sum + t.total, 0)
+    table.replaceChildren(
+      ...ordered.map((t) => {
+        const row = document.createElement('tr')
+        row.className = 'row'
+        row.dataset.id = t.id
+        row.style.setProperty('--hue', t.color)
+        row.innerHTML =
+          '<td><button type="button" class="name"><span class="swatch"><svg class="icon" aria-hidden="true"><use href="#check"/></svg></span></button></td><td class="trend">' +
+          spark(t) +
+          '</td><td><strong>' +
+          fmt(t.total) +
+          '</strong></td><td class="share">' +
+          (allViews ? percent.format(t.total / allViews) : '—') +
+          '</td>'
+        const btn = row.querySelector('button')
+        btn.append(t.label)
+        row.onclick = () => {
+          if (selected.has(t.id)) {
+            if (selected.size === 1) selected = new Set(ids)
+            else selected.delete(t.id)
+          } else selected.add(t.id)
+          reflect()
+          url()
+        }
+        const spotlight = (on) =>
+          all('.ring').forEach((r) =>
+            r.classList.toggle('soft', on && selected.has(t.id) && r.dataset.key !== t.id),
+          )
+        row.onmouseenter = () => spotlight(true)
+        row.onmouseleave = () => spotlight(false)
+        btn.onfocus = () => {
+          if (btn.matches(':focus-visible')) spotlight(true)
+        }
+        btn.onblur = () => spotlight(false)
+        return row
+      }),
+    )
+  }
+  function reflect() {
+    all('.row').forEach((row) => {
+      const active = selected.has(row.dataset.id),
+        b = row.querySelector('button')
+      b.setAttribute('aria-pressed', active)
+      row.classList.toggle('muted', !active)
+      row.title =
+        selected.size === 1 && active
+          ? 'Show all articles'
+          : (active ? 'Remove ' : 'Add ') + b.textContent
+    })
+    all('.ring').forEach((r) => {
+      r.classList.remove('soft')
+      r.classList.toggle('off', !selected.has(r.dataset.key))
+    })
+    $('#reset').hidden = selected.size === ids.length
+    $('#compare').textContent =
+      selected.size === ids.length
+        ? 'Select article rows to compare a smaller group.'
+        : selected.size + ' of ' + ids.length + ' articles selected.'
+    const group = selected.size > 1 && selected.size < ids.length
+    custom.hidden = !group
+    custom.text = selected.size + ' articles'
+    topicInput.value = selected.size === 1 ? [...selected][0] : group ? 'group' : ''
+    $('#prefix').textContent = selected.size === 1 ? 'pageviews for' : 'pageviews across'
+    $('#total').textContent = fmt(
+      ordered.reduce((sum, t) => sum + (selected.has(t.id) ? t.total : 0), 0),
+    )
+    read(locked, true)
+  }
+  function read(index, force = false) {
+    if (!force && index === preview) return
+    preview = index
+    const probe = index !== null,
+      j = probe ? index : rows.length - 1,
+      entry = rows[j]
+    const total = [...selected].reduce((sum, id) => sum + entry.views[id], 0)
+    $('#read-date').textContent = dateFmt(entry.date)
+    $('#day-total').textContent = fmt(total)
+    $('#resetDay').hidden = locked === null
+    $('#hubTop').textContent = probe ? dateFmt(entry.date, false) : 'Period'
+    $('#hubValue').textContent = probe ? fmt(total) : rows.length
+    $('#hubLabel').textContent = probe ? 'views' : rows.length === 1 ? 'day' : 'days'
+    $('.hub').classList.toggle('probe', probe)
+    $('#instruction').textContent =
+      locked !== null ? 'Select that day again to clear.' : 'Select a day to explore.'
+    $('#live').textContent = dateFmt(entry.date) + ', ' + fmt(total) + ' pageviews.'
+    $('#highlight').innerHTML = probe
+      ? '<path d="' +
+        sector(101, 330, 4 + step * index, 4 + step * (index + 1)) +
+        '" fill="none" stroke="#191a16" stroke-width="2"/><circle cx="' +
+        xy(338, 4 + (index + 0.5) * step)[0] +
+        '" cy="' +
+        xy(338, 4 + (index + 0.5) * step)[1] +
+        '" r="5.5" fill="#191a16"/>'
+      : ''
+    chart.setAttribute('aria-valuenow', j + 1)
+    chart.setAttribute('aria-valuetext', $('#live').textContent)
+    all('.row').forEach((row, i) => {
+      const dot = row.querySelector('.dot')
+      const [x, y] = ordered[i].pts[j]
+      dot.setAttribute('cx', x)
+      dot.setAttribute('cy', y)
+      dot.setAttribute('r', probe ? 3.5 : 0)
+    })
+  }
+  function refresh() {
+    const cutoff = +utc(days[end].date) - (span - 1) * dayMs
+    let first = end
+    while (first > 0 && utc(days[first - 1].date) >= cutoff) first--
+    rows = days.slice(first, end + 1)
+    const range = longDate.formatRange(utc(rows[0].date), utc(rows.at(-1).date))
+    const label = rows.length < span ? rows.length + ' of ' + span + ' days available' : span + ' days'
+    $('#chart-dates').textContent = range + ' · ' + label
+    ordered = series
+      .map((t) => {
+        const values = rows.map((d) => d.views[t.id])
+        return { ...t, values, total: values.reduce((a, b) => a + b, 0), peak: Math.max(...values) }
+      })
+      .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label))
+    all('[data-days]').forEach((btn) => btn.setAttribute('aria-pressed', +btn.dataset.days === span))
+    dateInput.min = start
+    dateInput.max = last
+    dateInput.value = days[end].date
+    $('#dateText').textContent = dateFmt(days[end].date)
+    $('#previous-day').disabled = end === 0
+    $('#next-day').disabled = end === days.length - 1
+    locked = null
+    chartView()
+    tableView()
+    reflect()
+  }
+  function position(event) {
+    const b = chart.getBoundingClientRect(),
+      x = (event.clientX - b.left) / b.width - 0.5,
+      y = (event.clientY - b.top) / b.height - 0.5
+    const radius = Math.hypot(x, y) * 770
+    if (radius < 102 || radius > 380) return null
+    const a = (Math.atan2(x, -y) / DEG + 360) % 360
+    return Math.max(0, Math.min(rows.length - 1, Math.floor((a - 4) / step)))
+  }
+  chart.onpointermove = (e) => {
+    if (e.pointerType === 'mouse' && locked === null) read(position(e))
+  }
+  chart.onpointerleave = () => read(locked)
+  chart.onclick = (e) => {
+    const i = position(e)
+    locked = i === locked ? null : i
+    read(locked, true)
+  }
+  chart.onkeydown = (e) => {
+    if (
+      ![
+        'ArrowRight',
+        'ArrowUp',
+        'ArrowLeft',
+        'ArrowDown',
+        'Home',
+        'End',
+        'Escape',
+        'Enter',
+        ' ',
+      ].includes(e.key)
+    )
+      return
+    e.preventDefault()
+    if (e.key === 'Escape') locked = null
+    else if (e.key === 'Home') locked = 0
+    else if (e.key === 'End') locked = rows.length - 1
+    else if (e.key === 'Enter' || e.key === ' ') locked = locked === null ? (preview ?? 0) : null
+    else {
+      const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : -1
+      locked =
+        locked === null
+          ? dir > 0
+            ? 0
+            : rows.length - 1
+          : Math.max(0, Math.min(rows.length - 1, locked + dir))
+    }
+    read(locked, true)
+  }
+  $('#resetDay').onclick = () => {
+    locked = null
+    read(null, true)
+  }
+  $('#reset').onclick = () => {
+    selected = new Set(ids)
+    reflect()
+    url()
+  }
+  all('[data-days]').forEach(
+    (btn) =>
+      (btn.onclick = () => {
+        span = +btn.dataset.days
+        refresh()
+        url()
+      }),
+  )
+
+  dateInput.onclick = (e) => {
+    try {
+      if (e.isTrusted && e.target.showPicker) {
+        e.target.showPicker()
+        e.preventDefault()
+      }
+    } catch {}
+  }
+  const bounds = 'Choose a recorded date between ' + dateFmt(start) + ' and ' + dateFmt(last) + '.'
+  dateInput.oninput = dateInput.onchange = (e) => {
+    const found = days.findIndex((d) => d.date === dateInput.value)
+    if (found < 0) {
+      $('#date-notice').textContent = bounds
+      if (e.type === 'change' && !dateInput.value) dateInput.value = days[end].date
+      return
+    }
+    $('#date-notice').textContent = ''
+    if (found !== end) {
+      end = found
+      refresh()
+      url()
+    }
+  }
+  dateInput.onblur = () => {
+    if (dateInput.value !== days[end].date) {
+      dateInput.value = days[end].date
+      $('#date-notice').textContent = bounds
+    }
+  }
+  $('#previous-day').onclick = () => {
+    end--
+    refresh()
+    url()
+  }
+  $('#next-day').onclick = () => {
+    end++
+    refresh()
+    url()
+  }
+  $('#download').disabled = false
+  $('#download').onclick = () => {
+    const list = ordered.filter((t) => selected.has(t.id))
+    const csv = [
+      'Date (UTC),' +
+        list.map((t) => '"' + t.label.replaceAll('"', '""') + '"').join(',') +
+        ',Total pageviews',
+      ...rows.map((r) => {
+        const data = list.map((t) => r.views[t.id])
+        return [r.date, ...data, data.reduce((a, b) => a + b, 0)].join(',')
+      }),
+    ].join('\r\n')
+    let a = document.createElement('a')
+    a.download = 'attention-atlas-' + rows[0].date + '-' + rows.at(-1).date + '.csv'
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  }
+
+  $('#status').hidden = true
+  $('#atlas').hidden = false
+  refresh()
+  $('#date-notice').textContent = notices.join(' ')
+}
+$('#about').onclick = () => $('#notes').showModal()
+$('#dismiss').onclick = () => $('#notes').close()
+$('#notes').onclick = (e) => {
+  const box = $('#notes').getBoundingClientRect()
+  if (
+    e.target === $('#notes') &&
+    (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+  )
+    $('#notes').close()
+}
+async function load() {
+  const status = byId('status')
+  status.dataset.state = 'loading'
+  status.textContent = 'Loading the readership archive…'
+  const relative = './data/pageviews.json'
+  const official = ['adabillions.github.io', 'adabuilds.com', 'www.adabuilds.com'].includes(
+    location.hostname,
+  )
+  if (location.protocol === 'file:' && window.bundledAtlas) {
+    initialize(window.bundledAtlas)
+    return
+  }
+  const raw = 'https://raw.githubusercontent.com/adabillions/attention-atlas/main/data/pageviews.json'
+  for (const url of official ? [raw, relative] : [relative]) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 6000)
+    try {
+      const response = await fetch(url, { signal: controller.signal, cache: 'no-cache' })
+      if (!response.ok) throw Error('Archive request failed')
+      const body = await response.text()
+      initialize(JSON.parse(body))
+      const download = byId('json')
+      if (download.href.startsWith('blob:')) URL.revokeObjectURL(download.href)
+      download.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
+      $('footer a').href = url
+      return
     } catch {
       // If the live archive cannot load, try the local snapshot.
-    } finally { clearTimeout(timeout); }
+    } finally {
+      clearTimeout(timeout)
+    }
   }
-  byId("dashboard").hidden = true;
-  status.hidden = false;
-  status.dataset.state = "error";
-  status.textContent = "The readership archive could not be loaded.";
-  const retry = textTag("button", "Try again");
-  retry.type = "button";
-  retry.addEventListener("click", load);
-  status.append(retry);
+  byId('atlas').hidden = true
+  status.hidden = false
+  status.dataset.state = 'error'
+  status.textContent = 'The readership archive could not be loaded.'
+  const retry = textTag('button', 'Try again')
+  retry.type = 'button'
+  retry.addEventListener('click', load)
+  status.append(retry)
 }
-load();
+load()

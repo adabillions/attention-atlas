@@ -98,7 +98,7 @@ for (const mobile of [false, true]) {
       assert.equal(await date.getAttribute("min"), oldest);
       assert.equal(await date.getAttribute("max"), newest);
       assert.equal(await page.locator("#next-day").isDisabled(), true);
-      await verifyReport(page, archive, newest, 30);
+      await verifyReport(page, archive, newest, 90);
       const totals = [];
       for (const length of [7, 30, 90]) {
         await choose(length);
@@ -135,7 +135,13 @@ for (const mobile of [false, true]) {
       assert.equal(await date.inputValue(), historical);
       assert.equal(await page.locator("#total").textContent(), display(total));
       assert.equal(page.url(), link.href);
-      const point = { position: { x: 43, y: 50 } };
+      const size = await slider.boundingBox();
+      // Aim at the middle of the first day on the seven-day dial.
+      const angle = (4 + 352 / 14) * Math.PI / 180;
+      const point = { position: {
+        x: size.width * (0.5 + 0.35 * Math.sin(angle)),
+        y: size.height * (0.5 - 0.35 * Math.cos(angle))
+      } };
       if (mobile) await slider.tap(point);
       else await slider.click(point);
       assert.equal(await page.locator("#day-total").textContent(), display(rows[0].views[topicId]));
@@ -151,14 +157,15 @@ for (const mobile of [false, true]) {
       await date.fill(oldest);
       await verifyReport(page, archive, oldest, 90, topicId);
       assert.equal(await page.locator("#previous-day").isDisabled(), true);
+      // Focusing the next control makes mobile Chromium fire a real blur event.
       await date.fill("");
-      await date.blur();
+      await page.locator("#next-day").focus();
       assert.equal(await date.inputValue(), oldest);
       assert.match(await page.locator("#date-notice").textContent(), /Choose a recorded date/);
       await date.fill("2001-01-01");
       assert.equal(await date.inputValue(), "2001-01-01");
       assert.match(await page.locator("#date-notice").textContent(), /Choose a recorded date/);
-      await date.blur();
+      await page.locator("#next-day").focus();
       assert.equal(await date.inputValue(), oldest);
       await date.fill(newest);
       await page.locator("#topic-filter").selectOption("");
@@ -181,7 +188,7 @@ test("unavailable deep links, missing dates and zero observations are labelled",
     await page.goto(url + "/?days=10&end=2030-04-01&topic=missing");
     await page.locator("#ranking tr").first().waitFor();
     assert.match(await page.locator("#date-notice").textContent(), /No observation/);
-    await verifyReport(page, fixture, fixture.days.at(-1).date, 30);
+    await verifyReport(page, fixture, fixture.days.at(-1).date, 90);
     await page.locator("#periods button[value='7']").click();
     await verifyReport(page, fixture, fixture.days.at(-1).date, 7);
     assert.match(await page.locator("#chart-dates").textContent(), /6 of 7 days available/);

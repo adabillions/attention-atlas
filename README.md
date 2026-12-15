@@ -7,17 +7,19 @@ Compare readership for six English Wikipedia articles about AI and voice technol
 <details>
 <summary>View a screenshot</summary>
 
-[![Attention Atlas showing a period total, daily readership trend, and article rankings](preview.png)](https://adabillions.github.io/attention-atlas/)
+[![Attention Atlas showing a period total, six rings of daily readership, and article rankings](preview.png)](https://adabillions.github.io/attention-atlas/)
 
 </details>
 
 ## Reading the chart
 
-The headline adds all pageviews in the selected period, including its end date. Choosing November 26 with a seven-day range includes November 20 through 26. Near the beginning of the archive, the report displays the dates actually available.
+The report opens on the latest 90 days in the archive. Each of the six rings represents one article. Start at the top and read clockwise. The longest bar in each ring marks that article’s busiest day. Use the table to compare absolute counts across articles.
 
-The line shows individual days. Inspect a point to read that day's count. Choosing a single article filters the headline and line. The ranking shows how all six articles compare over the same period. The address bar reflects your report settings so you can bookmark or share them.
+The headline includes the end date. For example, a seven-day report ending November 26 includes November 20 through 26. The report labels partial periods and counts only recorded dates. Point at a date or use the arrow keys to read the daily count in the centre. Select a day to hold it. Press Escape to return to the full period.
 
-The collection covers ChatGPT, artificial intelligence, large language models, speech recognition, speech synthesis, and machine translation. It uses Wikimedia’s `all-access` and `user` filters across desktop, mobile web, and mobile app traffic. A person can view an article more than once. The figures cover only these six English-language articles. [Wikimedia pageview definitions](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/concepts/page-views.html)
+Pick an article under the headline or select rows to compare a group. The ranking shows every article’s share of all six articles’ pageviews over the selected period. Share your selection by copying the address. Older links with a single `topic` and newer links with a `topics` list both work. **Export CSV** saves the selected articles by day. The reading guide includes the full JSON archive.
+
+The collection covers ChatGPT, artificial intelligence, large language models, speech recognition, speech synthesis, and machine translation. It uses Wikimedia’s `all-access` and `user` filters across desktop, mobile web, and mobile app traffic. A person can view an article more than once. [Wikimedia pageview definitions](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/concepts/page-views.html)
 
 ## Daily archive
 
