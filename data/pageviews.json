@@ -155,6 +155,7 @@
     {"date": "2026-12-23", "views": {"chatgpt": 29427, "artificial-intelligence": 14562, "speech-recognition": 110, "speech-synthesis": 577, "large-language-model": 3201, "machine-translation": 138}},
     {"date": "2026-12-24", "views": {"chatgpt": 28213, "artificial-intelligence": 12188, "speech-recognition": 133, "speech-synthesis": 345, "large-language-model": 2882, "machine-translation": 125}},
     {"date": "2026-12-25", "views": {"chatgpt": 24420, "artificial-intelligence": 10769, "speech-recognition": 79, "speech-synthesis": 335, "large-language-model": 2533, "machine-translation": 113}},
-    {"date": "2026-12-26", "views": {"chatgpt": 23214, "artificial-intelligence": 11960, "speech-recognition": 94, "speech-synthesis": 346, "large-language-model": 2437, "machine-translation": 111}}
+    {"date": "2026-12-26", "views": {"chatgpt": 23214, "artificial-intelligence": 11960, "speech-recognition": 94, "speech-synthesis": 346, "large-language-model": 2437, "machine-translation": 111}},
+    {"date": "2026-12-27", "views": {"chatgpt": 24152, "artificial-intelligence": 11333, "speech-recognition": 95, "speech-synthesis": 315, "large-language-model": 2532, "machine-translation": 129}}
   ]
 }
